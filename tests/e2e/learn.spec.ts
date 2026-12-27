@@ -1,933 +1,325 @@
-import {test,expect,type Page} from '@playwright/test'
-import {randomUUID} from 'node:crypto'
-const button=(p:Page,name:string)=>p.getByRole('button',{name,exact:true}).first()
-async function click(p:Page,name:string){
- if(['清空','插入公式','插入文字'].includes(name)){
-  await p.locator('.tools').first().waitFor()
-  if(!await button(p,name).isVisible())await button(p,'更多工具').click()
- }
- await button(p,name).click()
-}
-const monday=Date.parse('2026-12-21T20:00:00+08:00')
-async function clock(p:Page,time:number){expect((await p.request.post('/clock',{data:String(time),headers:{'content-type':'text/plain'}})).ok()).toBeTruthy()}
-async function login(p:Page,email=randomUUID()+'@example.test',register=true){
- await p.goto('/')
- if(register)await click(p,'注册账号')
- await p.locator('input[type=email]').fill(email)
- await p.locator('input[type=password]').fill('Test-only-8401')
- await click(p,register?'注册':'登录')
- await expect(p.locator('h1')).toHaveText('今日')
- return email
-}
-async function write(p:Page,where='草稿纸',y=80){
- const ink=p.locator('svg.surface[aria-label="'+where+'"]')
- await ink.scrollIntoViewIfNeeded()
- await expect(ink.locator('..')).toHaveCSS('background-image','none')
- const b=(await ink.boundingBox())!
- await p.mouse.move(b.x+50,b.y+y)
- await p.mouse.down();await p.mouse.move(b.x+90,b.y+y+22,{steps:8});await p.mouse.up()
- await expect(ink.locator('path').first()).toBeVisible()
-}
-test.beforeEach(async({page})=>{await clock(page,monday)})
-test.afterEach(async({page})=>{expect((await page.pageErrors()).map(e=>e.message)).toEqual([])})
-test('平板练习，手机回看和隔天复测',async({page:p,browser})=>{
- const email=await login(p)
- await p.screenshot({path:'test-results/today.png'})
- await click(p,'开始练习')
- await write(p)
- await click(p,'辅导')
- await expect(p.getByText('已获帮助')).toHaveCount(0)
- await click(p,'看提示')
- await expect(p.getByText('已获帮助')).toBeVisible()
- await p.screenshot({path:'test-results/practice.png'})
- await p.getByPlaceholder('填写整数或分数').fill('2/4')
- await click(p,'提交本题')
- await expect(p.getByRole('heading',{name:'答对了'})).toBeVisible()
- const phone=await browser.newPage({viewport:{width:390,height:844},baseURL:'http://127.0.0.1:3428'})
- await login(phone,email,false)
- await click(phone,'我的');await click(phone,'学习进展')
- phone.on('dialog',d=>d.accept())
- await phone.getByText('首次练习',{exact:false}).click()
- await expect(phone.locator('.surface path')).toHaveCount(1)
- await phone.screenshot({path:'test-results/mobile.png'})
- await expect.poll(()=>phone.evaluate(()=>document.documentElement.scrollWidth)).toBe(390)
- await clock(p,monday+86400000)
- await click(p,'返回')
- await click(p,'开始复测')
- await expect(p.locator('.surface path')).toHaveCount(0)
- await expect(p.getByPlaceholder('填写整数或分数')).toHaveValue('')
- await click(p,'辅导')
- await expect(button(p,'看提示')).toHaveCount(0)
- await p.getByPlaceholder('填写整数或分数').fill('1/2')
- await click(p,'提交本题')
- await expect(p.getByRole('heading',{name:'答对了'})).toBeVisible()
- await click(p,'返回');await expect(p.getByText('暂无到期复测')).toBeVisible()
- await phone.close()
-})
-test('游客切课保留，刷新后清空',async({page:p})=>{
- await p.goto('/');await click(p,'体验样课');await click(p,'开始练习')
- await write(p);await click(p,'辅导');await click(p,'看提示')
- await expect(p.getByText('已获帮助')).toBeVisible()
- await click(p,'课程');await p.getByRole('region',{name:'数学基础'}).getByText('第 1 题',{exact:false}).click()
- await click(p,'课程');await p.getByRole('region',{name:'高等数学'}).getByText('第 1 题',{exact:false}).click()
- await expect(p.locator('.surface path')).toHaveCount(1)
- await p.reload();await click(p,'体验样课');await click(p,'开始练习')
- await expect(p.locator('.surface path')).toHaveCount(0)
- await expect(p.getByText('已获帮助')).toHaveCount(0)
-})
-test('独立笔记，负坐标平移、缩放及跨端恢复',async({page:p,browser})=>{
- const email=await login(p);await click(p,'资料库')
- await p.getByPlaceholder('选择或填写笔记本名称').fill('数学')
- await p.getByPlaceholder('页标题').fill('极限小结')
- await click(p,'新建画布')
- await click(p,'移动')
- const b=(await p.locator('.surface').boundingBox())!
- await p.mouse.move(b.x+30,b.y+20);await p.mouse.down();await p.mouse.move(b.x+220,b.y+200);await p.mouse.up()
- await click(p,'笔');await write(p,'画布')
- const d=await p.locator('.surface path').getAttribute('d')
- expect(d).toMatch(/^M-/)
- await click(p,'放大')
- await click(p,'返回')
- const phone=await browser.newPage({baseURL:'http://127.0.0.1:3428',viewport:{width:390,height:844},hasTouch:true})
- await login(phone,email,false);await click(phone,'学习');await click(phone,'资料库与笔记')
- await click(phone,'极限小结')
- const stroke=phone.locator('.surface path')
- await expect(stroke).toHaveAttribute('d',d!)
- await expect(stroke).toBeInViewport()
- await expect(button(phone,'清空')).toHaveCount(0)
- const box=(await phone.locator('.surface').boundingBox())!
- const touch=await phone.context().newCDPSession(phone)
- const points=(d:number)=>[0,1].map(i=>({id:i,x:box.x+120+(i?d:-d),y:box.y+120}))
- await touch.send("Input.dispatchTouchEvent",{type:'touchStart',touchPoints:points(40)})
- await touch.send("Input.dispatchTouchEvent",{type:'touchMove',touchPoints:points(80)})
- await touch.send("Input.dispatchTouchEvent",{type:'touchEnd',touchPoints:[]})
- await expect(phone.locator('.tools')).toContainText('200%')
- await click(phone,'回到原点');await expect(stroke).not.toBeInViewport()
- await click(phone,'显示全部')
- await expect(stroke).toBeInViewport()
- await expect(stroke).toHaveAttribute('d',d!)
- await phone.close()
-})
-test('断网扩展与公式在清空冲突后单独保留',async({page:p,browser})=>{
- const email=await login(p)
- await p.setViewportSize({width:820,height:1180})
- await click(p,'开始练习');await write(p)
- await expect(p.getByText('已保存')).toBeVisible()
- const other=await browser.newPage({baseURL:'http://127.0.0.1:3428'})
- await login(other,email,false);await click(other,'继续练习')
- await expect(other.locator('.surface path')).toHaveCount(1)
- await p.context().setOffline(true)
- await click(p,'增加空白');await write(p,'草稿纸',750)
- await click(p,'插入公式')
- await p.getByLabel('LaTeX 公式').fill('x^2')
- await click(p,'放到画布')
- const formula=p.locator('.block .katex')
- await formula.scrollIntoViewIfNeeded()
- const b=(await formula.boundingBox())!
- await p.mouse.move(b.x+5,b.y+6);await p.mouse.down();await p.mouse.move(b.x+108,b.y+135,{steps:10});await p.mouse.up()
- expect((await formula.boundingBox())!.x).toBeGreaterThan(b.x+98)
- const transform=await p.locator('.block').evaluate(el=>el.style.transform)
- await expect(p.getByText('草稿已暂存本机')).toBeVisible()
- await click(other,'清空')
- await expect(other.getByText('已保存')).toBeVisible()
- await p.context().setOffline(false)
- await click(p,'冲突副本 1')
- await expect(p.locator('svg[aria-label=草稿纸]')).toHaveAttribute('viewBox','0 0 720 900')
- await expect(p.locator('.surface path')).toHaveCount(2)
- await expect(p.locator('.block .katex')).toHaveCount(1)
- await expect.poll(()=>p.locator('.block').evaluate(el=>el.style.transform)).toBe(transform)
- await click(p,'当前稿')
- await expect(p.locator('.surface path')).toHaveCount(0)
- await expect(p.locator('.block')).toHaveCount(0)
- await other.close()
-})
-test('提交响应丢失只查询结果',async({page:p})=>{
- await login(p);await click(p,'开始练习')
- await p.getByPlaceholder('填写整数或分数').fill('1/2')
- let count=0
- await p.route('**/api/study',async route=>{
- if(route.request().postDataJSON().action.type==='submit'){count++;await route.fetch();await route.abort()}
- else await route.continue()
- })
- await click(p,'提交本题')
- await expect(p.getByText('暂时无法连接',{exact:false})).toBeVisible()
- await click(p,'查询结果')
- await expect(p.getByText('答对了 · 看解析')).toBeVisible()
- expect(count).toBe(1)
-})
-test('切换账号隔离离线草稿，原账号登录自动续传',async({page:p})=>{
- const email=await login(p)
- await click(p,'开始练习');await expect(p.locator('.paper').last()).toBeVisible();await p.context().setOffline(true);await write(p)
- await expect(p.getByText('草稿已暂存本机')).toBeVisible()
- await click(p,'我的');await click(p,'暂存本机并切换')
- await expect(button(p,'登录')).toBeVisible()
- await p.context().setOffline(false)
- await login(p)
- await expect(button(p,'开始练习')).toBeVisible()
- await click(p,'我的');await click(p,'退出登录')
- await expect(button(p,'登录')).toBeVisible()
- await login(p,email,false);await click(p,'继续练习')
- await expect(p.locator('.surface path')).toHaveCount(1)
-})
-async function lasso(p:Page,label:string,offset=80){
- await click(p,'圈选')
- const surface=p.locator('svg.surface[aria-label="'+label+'"]')
- await surface.scrollIntoViewIfNeeded()
- const {x,y}=(await surface.boundingBox())!
- await p.mouse.move(x+28,y+offset-18);await p.mouse.down()
- for(const [dx,dy] of [[120,-18],[120,45],[28,45],[28,-18]])await p.mouse.move(x+dx,y+offset+dy,{steps:4})
- await p.mouse.up()
- await expect(p.getByText('已圈选 1 笔')).toBeVisible()
-}
-test('手写转文字与公式，逐次或同页授权、撤销与重开（模拟）',async({page:p})=>{
- let count=0
- p.on('request',r=>{if(r.url().endsWith('/api/model'))count++})
- await login(p)
- await click(p,'开始练习')
- await write(p);await lasso(p,'草稿纸')
- await click(p,'转换')
- await click(p,'转换中英文')
- await expect(p.getByRole('dialog').getByLabel('选区预览')).toBeVisible()
- expect(count).toBe(0)
- await click(p,'确认发送')
- await expect(p.getByLabel('文字',{exact:true})).toHaveValue('极限 limit')
- await click(p,'放到画布')
- await click(p,'转换公式');await p.getByRole('dialog').getByText('本页有效',{exact:true}).click()
- await click(p,'确认发送')
- await expect(p.getByLabel('LaTeX 公式')).toHaveValue('x^2')
- await p.getByLabel('LaTeX 公式').fill('x^3')
- await click(p,'放到画布')
- await expect(p.locator('.block')).toHaveCount(2)
- await click(p,'撤销')
- await expect(p.locator('.block')).toHaveCount(1)
- await click(p,'转换公式')
- await expect(p.getByLabel('LaTeX 公式')).toHaveValue('x^2')
- expect(count).toBe(3)
- await click(p,'放到画布')
- await click(p,'撤回授权')
- await click(p,'转换公式');await expect(p.getByRole('dialog')).toBeVisible()
- await p.getByRole('dialog').getByText('取消',{exact:true}).click()
- await click(p,'返回');await click(p,'继续练习')
- await expect(p.locator('.surface path')).toHaveCount(1)
- await expect(p.locator('.block')).toHaveCount(2)
- await click(p,'转换');await click(p,'转换公式')
- await expect(p.getByRole('dialog')).toBeVisible()
- expect(count).toBe(3)
-})
-test('提交前只给分步提示，交卷后才可向文字导师发问（模拟）',async({page:p})=>{
- await login(p);await click(p,'开始练习');await click(p,'辅导')
- await expect(button(p,'提问')).toHaveCount(0)
- await p.getByPlaceholder('填写整数或分数').fill('1/2');await click(p,'提交本题')
- await p.getByPlaceholder('继续问这一步…').fill('为什么可以约去 x？')
- await click(p,'提问');await click(p,'确认发送')
- await expect(p.getByText('这是测试用的讲解。')).toBeVisible()
-})
-test('分开授权步骤转写和文字核对，核对后继续本轮练习（模拟）',async({page:p})=>{
- await login(p);await click(p,'课程');await p.getByText('第 3 题',{exact:false}).click()
- await write(p,'解答');await lasso(p,'解答');await click(p,'检查这一步')
- await click(p,'识别这一步')
- await p.getByRole('dialog').getByText('本轮练习',{exact:true}).click()
- await click(p,'确认发送')
- const text=p.getByPlaceholder('输入推导步骤')
- await expect(text).toHaveValue('极限 limit')
- await text.fill('sin(3x)/(3x) → 1')
- await click(p,'确认并请 AI 核对')
- const d=p.getByRole('dialog')
- await expect(d.getByText('sin(3x)/(3x) → 1')).toBeVisible()
- await expect(d.locator('.preview')).toHaveCount(0)
- await d.getByText('本轮练习',{exact:true}).click()
- await click(p,'确认发送')
- await expect(p.getByText('核对过步骤',{exact:true})).toBeVisible()
- await click(p,'检查这一步')
- await text.fill('sin(3x)~3x')
- await click(p,'确认并请 AI 核对')
- await expect(p.getByText('提交前 · AI 核对意见')).toHaveCount(2)
- await expect(d).toHaveCount(0)
- await click(p,'提交本题')
- await expect(p.getByRole('heading',{name:'已交卷'})).toBeVisible()
- await expect(button(p,'撤回授权')).toHaveCount(0)
-})
-test('连续书写按题保存，三种扩展保持原坐标与下题批注',async({page:p})=>{
- await p.setViewportSize({width:820,height:1180})
- await login(p);await click(p,'开始练习');await click(p,'连续书写')
- const next=p.getByRole('article',{name:'第 2 题'})
- await expect(next.getByText('选择极限值')).toBeVisible()
- await next.getByText('在这里写').click()
- await write(p,'题面批注',56)
- const mark=next.locator('.surface path')
- const path=await mark.getAttribute('d')
- const y=()=>next.evaluate(el=>el.getBoundingClientRect().top+window.scrollY)
- const baseline=await y()
- const first=p.locator('article').first()
- const paper=first.locator('svg[aria-label=草稿纸]')
- const H=async()=>Number((await paper.getAttribute('viewBox'))?.split(' ').at(-1))
- const grip=first.getByLabel('拖动虚线')
- const bottom=async()=>{
- await grip.evaluate(el=>el.scrollIntoView({block:'center'}))
- const b=(await paper.boundingBox())!
- await p.mouse.move(b.x+60,b.y+b.height-15)
- await p.mouse.down();await p.mouse.move(b.x+108,b.y+b.height+80,{steps:12});await p.mouse.up()
- }
- await bottom()
- await expect.poll(H).toBe(900)
- const firstPath=await paper.locator('path').first().getAttribute('d')
- expect(await y()).toBeGreaterThan(baseline+275)
- await first.getByLabel('自动扩展').uncheck()
- await bottom()
- expect(await H()).toBe(900)
- expect(await paper.locator('path').last().getAttribute('d')).toContain('915')
- await expect(next.locator('svg[aria-label="第 2 题演算区"] path')).toHaveCount(0)
- await first.getByText('增加空白').click()
- await expect.poll(H).toBe(1200)
- await grip.evaluate(el=>el.scrollIntoView({block:'center'}))
- const b=(await grip.boundingBox())!
- await p.mouse.move(b.x+40,b.y+14);await p.mouse.down();await p.mouse.move(b.x+40,b.y+164,{steps:9});await p.mouse.up()
- expect(await H()).toBeGreaterThan(1330)
- expect(await y()).toBeGreaterThan(baseline+700)
- await expect(mark).toHaveAttribute('d',path!)
- await click(p,'撤销')
- await expect.poll(H).toBe(1200)
- await p.setViewportSize({width:1180,height:820})
- await expect(paper.locator('path').first()).toHaveAttribute('d',firstPath!)
- await expect(mark).toHaveAttribute('d',path!)
- const [sx,sy]=await paper.evaluate(svg=>{const t=(svg as SVGSVGElement).getScreenCTM()!;return [t.a,t.d]})
- expect(sx).toBeCloseTo(sy,4)
- await next.getByText('进入本题').click()
- await expect(p.locator('svg[aria-label=题面] path')).toHaveAttribute('d',path!)
- await expect(p.locator('svg[aria-label=草稿纸] path')).toHaveCount(0)
- await click(p,'上一题')
- await expect.poll(H).toBe(1200)
- await expect(mark).toHaveAttribute('d',path!)
- await expect(paper.locator('path')).toHaveCount(2)
-})
+import { test, expect, login, newDevice, button, click, write, lasso, clock, monday } from "./study";
 
-test('关闭 AI，核对漏系数、原稿复核与隔天独立复练',async({page:p})=>{
- await login(p);await click(p,'AI 导师');await click(p,'关闭 AI')
- await expect(button(p,'启用 AI')).toBeVisible()
- await click(p,'课程');await p.getByText('第 3 题',{exact:false}).click()
- await write(p,'解答');await lasso(p,'解答');await click(p,'检查这一步')
- await expect(button(p,'识别这一步')).toHaveCount(0)
- const input=p.getByPlaceholder('输入推导步骤')
- await input.fill('sin(3x)/(3x)→1，原式=1')
- await click(p,'确认并核对正误')
- await expect(p.getByText('核对过步骤',{exact:true})).toBeVisible()
- await expect(p.getByText('这段推导有误。')).toBeVisible()
- await expect(p.getByText('补回系数',{exact:false})).toHaveCount(0)
- await click(p,'检查这一步');await click(p,'确认并查看纠错')
- await expect(p.getByText('已获帮助')).toBeVisible()
- await expect(button(p,'补练一道')).toBeVisible()
- await click(p,'提交本题')
- await expect(p.getByRole('heading',{name:'已交卷'})).toBeVisible()
- await click(p,'清空');await expect(p.locator('.surface path')).toHaveCount(0)
- await click(p,'交卷原稿')
- await expect(p.locator('.surface path')).toHaveCount(1)
- await expect(button(p,'清空')).toHaveCount(0)
- await lasso(p,'解答')
- await click(p,'检查这一步');await input.fill('sin(3x)~3x')
- await click(p,'确认并核对正误')
- await expect(p.getByText('复核原稿 · 步骤核对')).toBeVisible()
- await p.getByText('查看当时的笔迹').first().click()
- await expect(p.locator('details[open] path')).toHaveCount(1)
- await click(p,'这条记录不适用')
- await expect(p.getByText('已标记不适用')).toBeVisible()
- await click(p,'订正稿');await expect(p.locator('.surface path')).toHaveCount(0)
- await clock(p,monday+86400000)
- await click(p,'返回');await expect(p.locator('h1')).toHaveText('课程')
- await click(p,'复习');await click(p,'开始复测')
- await click(p,'草稿区');await write(p);await click(p,'提交本题')
- await expect(p.getByText('请在作答区写下解答')).toBeVisible()
- await click(p,'作答区');await write(p,'解答');await click(p,'清空');await click(p,'提交本题')
- await expect(p.getByText('请在作答区写下解答')).toBeVisible()
- await p.getByPlaceholder('也可输入解答').fill('3')
- await click(p,'提交本题')
- await expect(p.getByRole('heading',{name:'已完成复练'})).toBeVisible()
- await expect(button(p,'查看复习时间')).toHaveCount(0)
- await expect(p.getByText('参考解法',{exact:true})).toBeVisible()
- await click(p,'这一步做错了，加入复习')
- await expect(p.getByText('已标记有误，已安排复测')).toBeVisible()
- await expect(button(p,'查看复习时间')).toBeVisible()
-})
+test("平板练习，手机回看和隔天复测", async ({ page: p, browser }) => {
+  const email = await login(p);
+  await p.screenshot({ path: "test-results/today.png" });
+  await click(p, "开始练习");
+  await write(p);
+  await click(p, "辅导");
+  await expect(p.getByText("已获帮助")).toHaveCount(0);
+  await click(p, "看提示");
+  await expect(p.getByText("已获帮助")).toBeVisible();
+  await p.screenshot({ path: "test-results/practice.png" });
+  await p.getByPlaceholder("填写整数或分数").fill("2/4");
+  await click(p, "提交本题");
+  await expect(p.getByRole("heading", { name: "答对了" })).toBeVisible();
+  const phone = await newDevice(browser, true);
+  await login(phone, email, false);
+  await click(phone, "我的");
+  await click(phone, "学习进展");
+  phone.on("dialog", (d) => d.accept());
+  await phone.getByText("首次练习", { exact: false }).click();
+  await expect(phone.locator(".surface path")).toHaveCount(1);
+  await phone.screenshot({ path: "test-results/mobile.png" });
+  await expect.poll(() => phone.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await clock(p, monday + 86400000);
+  await click(p, "返回");
+  await click(p, "开始复测");
+  await expect(p.locator(".surface path")).toHaveCount(0);
+  await expect(p.getByPlaceholder("填写整数或分数")).toHaveValue("");
+  await click(p, "辅导");
+  await expect(button(p, "看提示")).toHaveCount(0);
+  await p.getByPlaceholder("填写整数或分数").fill("1/2");
+  await click(p, "提交本题");
+  await expect(p.getByRole("heading", { name: "答对了" })).toBeVisible();
+  await click(p, "返回");
+  await expect(p.getByText("暂无到期复测")).toBeVisible();
+  await phone.close();
+});
 
-test('离线展开旧稿后迟到五分钟，原分保留且到期只恢复一次',async({page:p,browser})=>{
- const email=await login(p); await click(p,'开始练习')
- await write(p);await p.getByPlaceholder('填写整数或分数').fill('0');await click(p,'提交本题')
- await expect(p.getByRole('heading',{name:'再想一想'})).toBeVisible()
- const phone=await browser.newPage({viewport:{width:390,height:844},baseURL:'http://127.0.0.1:3428'})
- await login(phone,email,false);await click(phone,'我的');await click(phone,'学习进展')
- phone.once('dialog',d=>d.accept())
- await phone.getByText('首次练习',{exact:false}).click()
- await expect(button(phone,'交卷原稿')).toBeVisible()
- await phone.context().setOffline(true)
- const day=86400000
- await clock(p,monday+day);await click(p,'返回');await click(p,'开始复测')
- await expect(button(p,'查看上次作答')).toHaveCount(0)
- await expect(p.locator('.surface path')).toHaveCount(0)
- await click(phone,'交卷原稿')
- await expect(phone.locator('.surface path')).toHaveCount(1)
- await p.getByPlaceholder('填写整数或分数').fill('1/2');await click(p,'提交本题')
- await expect(p.getByRole('heading',{name:'答对了'})).toBeVisible()
- await click(p,'返回');await expect(p.getByText('暂无到期复测')).toBeVisible()
- await clock(p,monday+day+300000)
- const receipt=phone.waitForResponse(r=>r.url().endsWith('/api/study')&&r.request().postDataJSON().action.type==='late')
- await phone.context().setOffline(false)
- const response=await receipt
- expect(response.status()).toBe(200)
- const {overview}=await response.json()
- expect(Object.values(overview.due)).toEqual([monday+2*day+300000])
- expect(overview.history.at(-1)).toMatchObject({correct:true,uncertain:true})
- await click(p,'进展')
- await expect(p.getByText('独立性待核实')).toBeVisible()
- await clock(p,monday+day*2+299999);await click(p,'今日')
- await expect(button(p,'开始复测')).toHaveCount(0)
- await clock(p,monday+day*2+300000);await click(p,'今日');await click(p,'开始复测')
- await p.getByPlaceholder('填写整数或分数').fill('1/2');await click(p,'提交本题')
- await expect(p.getByRole('heading',{name:'答对了'})).toBeVisible()
- await click(p,'返回');await expect(p.getByText('暂无到期复测')).toBeVisible()
- await phone.close()
-})
+test("关闭 AI，核对漏系数、原稿复核与隔天独立复练", async ({ page: p }) => {
+  await login(p);
+  await click(p, "AI 导师");
+  await click(p, "关闭 AI");
+  await expect(button(p, "启用 AI")).toBeVisible();
+  await click(p, "课程");
+  await p.getByText("第 3 题", { exact: false }).click();
+  await write(p, "解答");
+  await lasso(p, "解答");
+  await click(p, "检查这一步");
+  await expect(button(p, "识别这一步")).toHaveCount(0);
+  const input = p.getByPlaceholder("输入推导步骤");
+  await input.fill("sin(3x)/(3x)→1，原式=1");
+  await click(p, "确认并核对正误");
+  await expect(p.getByText("核对过步骤", { exact: true })).toBeVisible();
+  await expect(p.getByText("这段推导有误。")).toBeVisible();
+  await expect(p.getByText("补回系数", { exact: false })).toHaveCount(0);
+  await click(p, "检查这一步");
+  await click(p, "确认并查看纠错");
+  await expect(p.getByText("已获帮助")).toBeVisible();
+  await expect(button(p, "补练一道")).toBeVisible();
+  await click(p, "提交本题");
+  await expect(p.getByRole("heading", { name: "已交卷" })).toBeVisible();
+  await click(p, "清空");
+  await expect(p.locator(".surface path")).toHaveCount(0);
+  await click(p, "交卷原稿");
+  await expect(p.locator(".surface path")).toHaveCount(1);
+  await expect(button(p, "清空")).toHaveCount(0);
+  await lasso(p, "解答");
+  await click(p, "检查这一步");
+  await input.fill("sin(3x)~3x");
+  await click(p, "确认并核对正误");
+  await expect(p.getByText("复核原稿 · 步骤核对")).toBeVisible();
+  await p.getByText("查看当时的笔迹").first().click();
+  await expect(p.locator("details[open] path")).toHaveCount(1);
+  await click(p, "这条记录不适用");
+  await expect(p.getByText("已标记不适用")).toBeVisible();
+  await click(p, "订正稿");
+  await expect(p.locator(".surface path")).toHaveCount(0);
+  await clock(p, monday + 86400000);
+  await click(p, "返回");
+  await expect(p.locator("h1")).toHaveText("课程");
+  await click(p, "复习");
+  await click(p, "开始复测");
+  await click(p, "草稿区");
+  await write(p);
+  await click(p, "提交本题");
+  await expect(p.getByText("请在作答区写下解答")).toBeVisible();
+  await click(p, "作答区");
+  await write(p, "解答");
+  await click(p, "清空");
+  await click(p, "提交本题");
+  await expect(p.getByText("请在作答区写下解答")).toBeVisible();
+  await p.getByPlaceholder("也可输入解答").fill("3");
+  await click(p, "提交本题");
+  await expect(p.getByRole("heading", { name: "已完成复练" })).toBeVisible();
+  await expect(button(p, "查看复习时间")).toHaveCount(0);
+  await expect(p.getByText("参考解法", { exact: true })).toBeVisible();
+  await click(p, "这一步做错了，加入复习");
+  await expect(p.getByText("已标记有误，已安排复测")).toBeVisible();
+  await expect(button(p, "查看复习时间")).toBeVisible();
+});
 
-test('游客登录失败能回到笔迹，注册和登录都不合并体验记录',async({page:p})=>{
- const email=randomUUID()+'@example.test'
- await p.goto('/')
- const experience=async()=>{
-   await click(p,'体验样课');await click(p,'开始练习');await write(p)
-   await click(p,'辅导');await click(p,'看提示');await expect(p.getByText('已获帮助')).toBeVisible()
-   await click(p,'我的');await click(p,'登录或注册')
- }
- const fill=async()=>{
-   await p.locator('input[type=email]').fill(email)
-   await p.locator('input[type=password]').fill('Test-only-8401')
- }
- await experience();await fill();await click(p,'登录')
- await expect(p.getByText('邮箱或密码不正确')).toBeVisible()
- await click(p,'返回体验');await click(p,'今日');await click(p,'继续练习')
- await expect(p.locator('.surface path')).toHaveCount(1)
- await expect(p.getByText('已获帮助')).toBeVisible()
- await click(p,'我的');await click(p,'登录或注册');await click(p,'注册账号');await fill();await click(p,'注册')
- await expect(button(p,'开始练习')).toBeVisible()
- await click(p,'进展');await expect(p.getByText('首次练习',{exact:false})).toHaveCount(0)
- await click(p,'我的');await click(p,'退出登录')
- await expect(p.locator('input[type=email]')).toHaveValue('')
- await experience();await fill();await click(p,'登录')
- await click(p,'开始练习')
- await expect(p.locator('.surface path')).toHaveCount(0)
- await expect(p.getByText('已获帮助')).toHaveCount(0)
-})
+test("离线展开旧稿后迟到五分钟，原分保留且到期只恢复一次", async ({ page: p, browser }) => {
+  const email = await login(p);
+  await click(p, "开始练习");
+  await write(p);
+  await p.getByPlaceholder("填写整数或分数").fill("0");
+  await click(p, "提交本题");
+  await expect(p.getByRole("heading", { name: "再想一想" })).toBeVisible();
+  const phone = await newDevice(browser, true);
+  await login(phone, email, false);
+  await click(phone, "我的");
+  await click(phone, "学习进展");
+  phone.once("dialog", (d) => d.accept());
+  await phone.getByText("首次练习", { exact: false }).click();
+  await expect(button(phone, "交卷原稿")).toBeVisible();
+  await phone.context().setOffline(true);
+  const day = 86400000;
+  await clock(p, monday + day);
+  await click(p, "返回");
+  await click(p, "开始复测");
+  await expect(button(p, "查看上次作答")).toHaveCount(0);
+  await expect(p.locator(".surface path")).toHaveCount(0);
+  await click(phone, "交卷原稿");
+  await expect(phone.locator(".surface path")).toHaveCount(1);
+  await p.getByPlaceholder("填写整数或分数").fill("1/2");
+  await click(p, "提交本题");
+  await expect(p.getByRole("heading", { name: "答对了" })).toBeVisible();
+  await click(p, "返回");
+  await expect(p.getByText("暂无到期复测")).toBeVisible();
+  await clock(p, monday + day + 300000);
+  const receipt = phone.waitForResponse(
+    (r) => r.url().endsWith("/api/study") && r.request().postDataJSON().action.type === "late",
+  );
+  await phone.context().setOffline(false);
+  const response = await receipt;
+  expect(response.status()).toBe(200);
+  const { overview } = await response.json();
+  expect(Object.values(overview.due)).toEqual([monday + 2 * day + 300000]);
+  expect(overview.history.at(-1)).toMatchObject({ correct: true, uncertain: true });
+  await click(p, "进展");
+  await expect(p.getByText("独立性待核实")).toBeVisible();
+  await clock(p, monday + day * 2 + 299999);
+  await click(p, "今日");
+  await expect(button(p, "开始复测")).toHaveCount(0);
+  await clock(p, monday + day * 2 + 300000);
+  await click(p, "今日");
+  await click(p, "开始复测");
+  await p.getByPlaceholder("填写整数或分数").fill("1/2");
+  await click(p, "提交本题");
+  await expect(p.getByRole("heading", { name: "答对了" })).toBeVisible();
+  await click(p, "返回");
+  await expect(p.getByText("暂无到期复测")).toBeVisible();
+  await phone.close();
+});
 
-test('公用设备不暂存，取消保留修改，重试成功后换账号',async({page:p})=>{
- await p.goto('/'); await click(p,'注册账号')
- await p.locator('input[type=email]').fill(randomUUID()+'@example.test')
- await p.locator('input[type=password]').fill('Test-only-8401')
- await p.getByLabel('这是公用设备').check();await click(p,'注册')
- await click(p,'开始练习')
- const cookie=(await p.context().cookies()).find(x=>x.name==='session')
- expect(cookie?.expires).toBe(-1)
- await p.reload();await click(p,'继续练习')
- await expect(p.locator('svg[aria-label=草稿纸]')).toBeVisible()
- await p.context().setOffline(true);await write(p)
- await click(p,'我的')
- await expect(button(p,'暂存本机并切换')).toHaveCount(0)
- await expect(p.getByText('公用设备不会保留草稿。',{exact:false})).toBeVisible()
- expect(await p.evaluate(async()=>(await indexedDB.databases()).length)).toBe(0)
- await click(p,'取消')
- await expect(p.locator('.surface path')).toHaveCount(1)
- await click(p,'我的');await p.context().setOffline(false)
- await click(p,'重试同步');await click(p,'退出登录')
- await login(p);await click(p,'开始练习')
- await expect(p.locator('.surface path')).toHaveCount(0)
-})
-test('暂存失败不能切换，登录失效隐藏原稿且不展示上一账号',async({page:p})=>{
- await p.addInitScript(()=>{
-  IDBObjectStore.prototype.put=()=>{throw new DOMException("模拟本机写入失败","QuotaExceededError")}
- })
- await login(p);await click(p,'开始练习')
- await expect(p.locator('svg[aria-label=草稿纸]')).toBeVisible()
- await p.context().setOffline(true);await write(p)
- await expect(p.getByText('暂存失败，请保留此页')).toBeVisible()
- await click(p,'我的')
- await expect(button(p,'暂存本机并切换')).toHaveCount(0)
- await click(p,'取消');await p.context().setOffline(false)
- await expect(p.getByText('已保存')).toBeVisible()
- await p.context().clearCookies()
- await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
- await expect(button(p,'登录')).toBeVisible()
- await expect(p.locator('.surface')).toHaveCount(0)
- await expect(p.locator('input[type=email]')).toHaveValue('')
-})
-
-test('同一浏览器换账号后，挂起的旧标签恢复时不显示私人内容',async({page:p})=>{
- await login(p);await click(p,'开始练习');await write(p)
- await expect(p.getByText('已保存')).toBeVisible()
- const old=await p.context().newCDPSession(p)
- const other=await p.context().newPage()
- await other.goto('/')
- await expect(button(other,'继续练习')).toBeVisible()
- await old.send('Page.setWebLifecycleState',{state:'frozen'})
- await click(other,'我的');await click(other,'退出登录')
- await expect(button(other,'登录')).toBeVisible()
- await login(other)
- await old.send('Page.setWebLifecycleState',{state:'active'})
- await p.bringToFront()
- await expect(p.locator('.surface')).toHaveCount(0)
- await expect(button(p,'登录')).toBeVisible()
- await expect(p.locator('input[type=email]')).toHaveValue('')
- await other.close()
-})
-test('一份草稿撤权时只移除对应队列，另一题原样续传',async({page:p})=>{
- await login(p);await click(p,'开始练习');await click(p,'连续书写')
- await p.getByRole('article',{name:'第 2 题'}).getByText('在这里写').click()
- await expect(p.locator('svg[aria-label="题面批注"]')).toBeVisible()
- let denied=0,kept=0,reconnect=false
- await p.route('**/api/study',async route=>{
-  const act=route.request().postDataJSON().action
-  if(act.type==='save'){
-   if(!reconnect)return route.abort()
-   if(act.draft.main.strokes.length){
-    denied++
-    await route.fulfill({status:403,json:{error:'原稿不可访问'}});return
-   }
-   kept++
+test("一个账号两个目标，今日安排跨设备、章节进度和凌晨四点切日", async ({ page: p, browser }) => {
+  const email = await login(p);
+  await click(p, "我的");
+  for (const name of ["考研数学二", "英语四级"]) {
+    await p.getByPlaceholder("例如，考研数学二").fill(name);
+    await click(p, "添加目标");
+    await expect(p.getByText(name, { exact: true })).toBeVisible();
   }
-  await route.continue()
- })
- await p.context().setOffline(true)
- await write(p,'草稿纸',240);await write(p,'题面批注',90)
- await expect(p.getByText('草稿已暂存本机')).toBeVisible()
- reconnect=true
- await p.context().setOffline(false)
- await expect(p.locator('.work')).toHaveCount(0)
- await click(p,'课程')
- await p.getByText('第 2 题',{exact:false}).click()
- await expect(p.locator('svg[aria-label=题面] path')).toHaveCount(1)
- expect(denied).toBe(1);expect(kept).toBe(1)
-})
+  await click(p, "今日");
+  await click(p, "添加任务");
+  await p.locator(".plan").getByText("函数极限 · 第 2 题", { exact: false }).click();
+  await expect(p.getByText("已完成 0 / 1")).toBeVisible();
+  await click(p, "完成安排");
+  await p.getByLabel("可用时间").selectOption("custom");
+  await p.getByRole("spinbutton").fill("17");
+  await click(p, "确定");
+  await expect(p.getByLabel("可用时间")).toHaveValue("17");
+  await click(p, "开始练习");
+  await expect(p.getByText("选择极限值")).toBeVisible();
+  await click(p, "C 4");
+  await click(p, "提交本题");
+  await expect(p.getByRole("heading", { name: "答对了" })).toBeVisible();
+  await click(p, "蒙对了");
+  await click(p, "返回");
+  await expect(p.getByText("已完成 1 / 1")).toBeVisible();
+  const other = await newDevice(browser);
+  await login(other, email, false);
+  await expect(other.getByText("已完成 1 / 1")).toBeVisible();
+  await click(other, "我的");
+  await expect(other.getByText("英语四级")).toBeVisible();
+  await expect(other.getByText("考研数学二")).toBeVisible();
+  await click(other, "课程");
+  await expect(other.getByRole("progressbar", { name: "函数极限进度" })).toHaveAttribute("value", "1");
+  await other.getByRole("region", { name: "数学基础" }).getByText("第 1 题", { exact: false }).click();
+  await expect(other.locator(".questionRow small").first()).toContainText("第 1 题");
+  await clock(p, monday + 8 * 3600000);
+  await click(p, "课程");
+  await click(p, "今日");
+  await expect(p.locator(".plan .line")).toHaveCount(0);
+  await expect(p.getByText("建议练习")).toBeVisible();
+  await click(p, "加入今日");
+  await expect(p.getByText("已完成 0 / 1")).toBeVisible();
+  await p.getByLabel("可用时间").selectOption("0");
+  await expect(p.getByText("已完成 0 / 1")).toBeVisible();
+  await other.close();
+});
 
-test('一个账号两个目标，今日安排跨设备、章节进度和凌晨四点切日',async({page:p,browser})=>{
- const email=await login(p)
- await click(p,'我的')
- for(const name of ['考研数学二','英语四级']){
-  await p.getByPlaceholder('例如，考研数学二').fill(name)
-  await click(p,'添加目标')
-  await expect(p.getByText(name,{exact:true})).toBeVisible()
- }
- await click(p,'今日');await click(p,'添加任务')
- await p.locator('.plan').getByText('函数极限 · 第 2 题',{exact:false}).click()
- await expect(p.getByText('已完成 0 / 1')).toBeVisible()
- await click(p,'完成安排')
- await p.getByLabel('可用时间').selectOption('custom')
- await p.getByRole('spinbutton').fill('17');await click(p,'确定')
- await expect(p.getByLabel('可用时间')).toHaveValue('17')
- await click(p,'开始练习')
- await expect(p.getByText('选择极限值')).toBeVisible()
- await click(p,'C 4');await click(p,'提交本题')
- await expect(p.getByRole('heading',{name:'答对了'})).toBeVisible()
- await click(p,'蒙对了');await click(p,'返回')
- await expect(p.getByText('已完成 1 / 1')).toBeVisible()
- const other=await browser.newPage({baseURL:'http://127.0.0.1:3428'})
- await login(other,email,false)
- await expect(other.getByText('已完成 1 / 1')).toBeVisible()
- await click(other,'我的')
- await expect(other.getByText('英语四级')).toBeVisible()
- await expect(other.getByText('考研数学二')).toBeVisible()
- await click(other,'课程')
- await expect(other.getByRole('progressbar',{name:'函数极限进度'})).toHaveAttribute('value','1')
- await other.getByRole('region',{name:'数学基础'}).getByText('第 1 题',{exact:false}).click()
- await expect(other.locator('.questionRow small').first()).toContainText('第 1 题')
- await clock(p,monday+8*3600000);await click(p,'课程');await click(p,'今日')
- await expect(p.locator('.plan .line')).toHaveCount(0)
- await expect(p.getByText('建议练习')).toBeVisible()
- await click(p,'加入今日')
- await expect(p.getByText('已完成 0 / 1')).toBeVisible()
- await p.getByLabel('可用时间').selectOption('0')
- await expect(p.getByText('已完成 0 / 1')).toBeVisible()
- await other.close()
-})
+test("提示迟到时可继续动笔、切题，回来只显示原题提示", async ({ page: p }) => {
+  await login(p);
+  await click(p, "开始练习");
+  await click(p, "辅导");
+  let release!: () => void;
+  const wait = new Promise<void>((ready) => (release = ready));
+  await p.route("**/api/study", async (route) => {
+    if (route.request().postDataJSON().action.type !== "hint") return route.continue();
+    const response = await route.fetch();
+    await wait;
+    await route.fulfill({ response });
+  });
+  await click(p, "看提示");
+  await expect(button(p, "正在获取…")).toBeDisabled();
+  await write(p);
+  await click(p, "下一题");
+  await expect(p.getByRole("heading", { name: "选择极限值" })).toBeVisible();
+  await click(p, "辅导");
+  const sent = p.waitForResponse(
+    (r) => r.url().endsWith("/api/study") && r.request().postDataJSON().action.type === "hint",
+  );
+  release();
+  await sent;
+  await expect(button(p, "看提示")).toBeEnabled();
+  await expect(p.getByText("已获帮助")).toHaveCount(0);
+  await expect(p.locator(".surface path")).toHaveCount(0);
+  await click(p, "上一题");
+  await click(p, "辅导");
+  await expect(p.getByText("提示 1 / 3")).toBeVisible();
+  await expect(p.locator(".surface path")).toHaveCount(1);
+});
 
-test('首屏、前端包和提示响应都不包含未领取提示或参考解法',async({page:p})=>{
- const responses:string[]=[]
- p.on('response',async response=>{
-  if(response.status()===200&&['script','fetch','document'].includes(response.request().resourceType()))responses.push(await response.text())
- })
- await login(p);await click(p,'开始练习')
- await click(p,'辅导')
- const text=()=>responses.join('\n')
- expect(text()).not.toContain('先想办法消去分子里的根号')
- expect(text()).not.toContain('用平方差公式')
- expect(text()).not.toContain('分母不能为零')
- expect(text()).not.toContain('极限是 1/2')
- await click(p,'看提示')
- await expect(p.getByText('提示 1 / 3')).toBeVisible()
- await expect(p.locator('aside .equation .katex')).toHaveCount(1)
- expect(text()).not.toContain('用平方差公式')
- expect(text()).not.toContain('极限是 1/2')
- await click(p,'再提示一步')
- await expect(p.getByText('提示 2 / 3')).toBeVisible()
- expect(text()).not.toContain('再看分母趋向哪个数')
- await click(p,'再提示一步')
- await expect(p.getByText('本题提示已看完')).toBeVisible()
- expect(text()).not.toContain('极限是 1/2')
- await p.getByPlaceholder('填写整数或分数').fill('1/2');await click(p,'提交本题')
- await expect(p.getByText('极限是 1/2',{exact:false})).toBeVisible()
-})
+test("同轮两台设备交不同选项，先交的冻结，另一份仍可回看", async ({ page: p, browser }) => {
+  const email = await login(p);
+  await click(p, "开始练习");
+  await click(p, "下一题");
+  const other = await newDevice(browser);
+  await login(other, email, false);
+  await click(other, "继续练习");
+  await expect(other.locator(".answers button")).toHaveCount(4);
+  let release!: () => void;
+  const wait = new Promise<void>((ready) => (release = ready));
+  await other.route("**/api/study", async (route) => {
+    if (route.request().postDataJSON().action.type === "save") await wait;
+    await route.continue();
+  });
+  await Promise.all([
+    p.locator(".answers button").nth(2).click(),
+    other.locator(".answers button").nth(1).click(),
+  ]);
+  await Promise.all([click(p, "提交本题"), click(other, "提交本题")]);
+  await expect(p.getByRole("heading", { name: "答对了" })).toBeVisible();
+  release();
+  await expect(other.getByText("学习记录", { exact: true })).toBeVisible();
+  const entry = other.locator("button.line").filter({ hasText: "第 2 题" });
+  await expect(entry).toHaveCount(1);
+  await entry.click();
+  await expect(other.locator(".answers .selected")).toContainText("C");
+  await click(other, "冲突副本 1");
+  await expect(other.locator(".answers .selected")).toContainText("B");
+  await click(other, "交卷原稿");
+  await expect(other.locator(".answers .selected")).toContainText("C");
+  await expect(other.getByText("答对了 · 看解析")).toBeVisible();
+  await click(other, "复习");
+  await expect(other.getByText("暂无待复测的题。")).toBeVisible();
+  await other.close();
+});
 
-test('先建空本、加页和摘录，清空原题保留副本，独立复测隐藏关联页',async({page:p,browser})=>{
- const email=await login(p);await click(p,'资料库');await click(p,'新建笔记本')
- await p.getByPlaceholder('笔记本名称',{exact:true}).fill('函数笔记')
- await click(p,'创建笔记本')
- await expect(p.getByText('还没有笔记页。')).toBeVisible()
- await p.getByPlaceholder('页标题').fill('第一周');await click(p,'新建画布')
- await write(p,'画布');await click(p,'加一页')
- await p.getByPlaceholder('页标题').fill('第二周')
- await click(p,'新建画布')
- await expect(p.locator('.surface path')).toHaveCount(0)
- await p.getByLabel('切换笔记页').selectOption({index:0})
- await expect(p.locator('.surface path')).toHaveCount(1)
- await click(p,'今日');await click(p,'开始练习')
- await write(p);await write(p,'草稿纸',220);await lasso(p,'草稿纸')
- const original=await p.locator('.surface path').first().getAttribute('d')
- await click(p,'摘录到笔记')
- await p.getByLabel('笔记本',{exact:true}).fill('函数笔记')
- await p.getByLabel('页标题',{exact:true}).fill('我的演算')
- await click(p,'保存摘录')
- await expect(button(p,'回到原题')).toBeVisible()
- await expect(p.locator('.surface path')).toHaveCount(1)
- await expect(p.locator('.surface path')).toHaveAttribute('d',original!)
- await click(p,'回到原题');await expect(p.locator('.surface path')).toHaveCount(2)
- await click(p,'清空');await click(p,'不会做，看解析')
- await expect(p.getByText('参考解法',{exact:true})).toBeVisible()
- const other=await browser.newPage({baseURL:'http://127.0.0.1:3428'})
- await login(other,email,false);await click(other,'资料库')
- other.once('dialog',d=>d.accept())
- await other.getByText('我的演算',{exact:false}).click()
- await expect(other.locator('.surface path')).toHaveAttribute('d',original!)
- await clock(p,monday+86400000)
- await click(p,'返回');await click(p,'开始复测')
- await expect(p.locator('.crumb')).toContainText('独立复测')
- await other.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
- await expect(other.getByText('我的演算',{exact:false})).toHaveCount(0)
- await click(other,'第一周')
- await expect(other.locator('.surface path')).toHaveCount(1)
- await p.getByPlaceholder('填写整数或分数').fill('1/2')
- await click(p,'提交本题')
- await expect(p.getByRole('heading',{name:'答对了'})).toBeVisible()
- await click(other,'返回')
- await other.getByText('我的演算',{exact:false}).click()
- await expect(other.locator('.surface path')).toHaveAttribute('d',original!)
- await other.close()
-})
-test('异端清空会结束旧撤销链，正在写的一笔仍按原版本另存',async({page:p,browser})=>{
- const email=await login(p)
- await click(p,'开始练习')
- await write(p)
- await expect(p.getByText('已保存')).toBeVisible()
- await expect(button(p,'撤销')).toBeEnabled()
- const other=await browser.newPage({baseURL:'http://127.0.0.1:3428'})
- await login(other,email,false)
- await click(other,'继续练习')
- async function clearAndSync(){
-  await click(other,'清空')
-  await expect(other.getByText('已保存')).toBeVisible()
-  const tick=p.waitForResponse('**/api/today')
-  await p.evaluate(()=>window.dispatchEvent(new Event('online')))
-  await tick
- }
- await clearAndSync()
- await expect(p.locator('.surface path')).toHaveCount(0)
- await expect(button(p,'撤销')).toBeDisabled()
- const ink=p.locator('svg[aria-label=草稿纸]')
- await ink.scrollIntoViewIfNeeded()
- const {x,y}=(await ink.boundingBox())!
- await p.mouse.move(x+75,y+130)
- await p.mouse.down()
- await p.mouse.move(x+110,y+180,{steps:4})
- await expect(ink.locator("path")).toHaveCount(1)
- await clearAndSync()
- await p.mouse.move(x+160,y+130,{steps:4})
- await p.mouse.up()
- await expect(button(p,'冲突副本 1')).toBeVisible()
- await expect(button(p,'撤销')).toBeDisabled()
- await expect(ink.locator('path')).toHaveCount(0)
- await click(p,'冲突副本 1')
- await expect(ink.locator('path')).toHaveCount(1)
- await expect(ink.locator('path')).toHaveAttribute('d', /L.*L.*L.*L.*L.*L/)
- await click(p,'当前稿')
- await write(p)
- await p.getByPlaceholder('填写整数或分数').fill('1/2')
- await click(p,'提交本题')
- await expect(p.getByText('交卷原稿')).toBeVisible()
- await expect(button(p,'撤销')).toBeDisabled()
- await other.close()
-})
-test('触控笔优先于手掌，画圆扩展旋转后保持比例，移动工具滚纸',async({page:p})=>{
- await p.setViewportSize({width:820,height:1180})
- await login(p);await click(p,'开始练习')
- const svg=p.locator('svg[aria-label=草稿纸]')
- await svg.scrollIntoViewIfNeeded()
- const {x,y}= (await svg.boundingBox())!
- const input=await p.context().newCDPSession(p)
- const finger=(type:'touchStart'|'touchMove'|'touchEnd',dy=0)=>input.send('Input.dispatchTouchEvent',{
-  type,touchPoints:type==='touchEnd'?[]:[{x:x+300,y:y+340+dy,id:2}]
- })
- const pen=(type:'mousePressed'|'mouseMoved'|'mouseReleased',t:number)=>input.send('Input.dispatchMouseEvent',{
-  type,pointerType:'pen',button:'left',buttons:type==='mouseReleased'?0:1,force:.45,
-  x:x+195+65*Math.cos(t),y:y+202+65*Math.sin(t)
- })
- await finger('touchStart')
- await pen('mousePressed',0)
- for(let i=1;i<=32;i++){
-  if(i===4)await finger('touchMove',23)
-  if(i===8)await finger('touchEnd')
-  await pen('mouseMoved',2*Math.PI*i/32)
- }
- await pen('mouseReleased',0)
- const circle=svg.locator('path')
- await expect(circle).toHaveCount(1)
- const d=await circle.getAttribute('d')
- const diameter=await circle.evaluate(node=>{
-  const path=node as SVGPathElement,box=path.getBBox(),m=path.getScreenCTM()!
-  return [box.width*m.a,box.height*m.d]
- })
- for(const size of diameter)expect(size).toBeCloseTo(130,0)
- await finger('touchStart');await finger('touchEnd')
- await expect(circle).toHaveCount(1)
- await click(p,'增加空白');await click(p,'增加空白')
- await expect(svg).toHaveAttribute('viewBox','0 0 720 1200')
- await p.setViewportSize({width:1180,height:820})
- await expect(circle).toHaveAttribute('d',d!)
- await expect.poll(async()=>{const box=(await circle.boundingBox())!;return box.width/box.height}).toBeCloseTo(1,3)
- await click(p,'移动')
- await svg.evaluate(el=>el.scrollIntoView({block:'start'}))
- const before=await p.evaluate(()=>scrollY)
- const b=(await svg.boundingBox())!
- await p.mouse.move(b.x+180,350);await p.mouse.down()
- await p.mouse.move(b.x+180,200,{steps:4});await p.mouse.up()
- expect(await p.evaluate(()=>scrollY)).toBeGreaterThan(before+140)
- await click(p,'题面批注')
- await expect(p.getByLabel('仅用笔').first()).toBeChecked()
- await click(p,'返回');await click(p,'继续练习')
- await expect(circle).toHaveAttribute('d',d!)
-})
-test('网关出错后刷新也先核实交卷，不重复判分',async({page:p})=>{
- await login(p);await click(p,'开始练习')
- await p.getByPlaceholder('填写整数或分数').fill('1/2')
- let submissions=0,checks=0
- p.on('request',r=>{if(r.url().includes('/api/status/'))checks++})
- await p.route('**/api/study',async route=>{
-  if(route.request().postDataJSON().action.type!=='submit')return route.continue()
-  submissions++
-  await route.fetch()
-  await route.fulfill({status:502,json:{error:'未收到服务端回执'}})
- })
- await click(p,'提交本题')
- await expect(button(p,'查询结果')).toBeVisible()
- await p.reload()
- await expect(p.getByText('答对了 · 看解析')).toBeVisible()
- expect([submissions,checks]).toEqual([1,1])
-})
-test('提示迟到时可继续动笔、切题，回来只显示原题提示',async({page:p})=>{
- await login(p);await click(p,'开始练习');await click(p,'辅导')
- let release!:()=>void
- const wait=new Promise<void>(ready=>release=ready)
- await p.route('**/api/study',async route=>{
-  if(route.request().postDataJSON().action.type!=='hint')return route.continue()
-  const response=await route.fetch()
-  await wait
-  await route.fulfill({response})
- })
- await click(p,'看提示')
- await expect(button(p,'正在获取…')).toBeDisabled()
- await write(p)
- await click(p,'下一题')
- await expect(p.getByRole('heading',{name:'选择极限值'})).toBeVisible()
- await click(p,'辅导')
- const sent=p.waitForResponse(r=>r.url().endsWith('/api/study')&&r.request().postDataJSON().action.type==='hint')
- release()
- await sent
- await expect(button(p,'看提示')).toBeEnabled()
- await expect(p.getByText('已获帮助')).toHaveCount(0)
- await expect(p.locator('.surface path')).toHaveCount(0)
- await click(p,'上一题');await click(p,'辅导')
- await expect(p.getByText('提示 1 / 3')).toBeVisible()
- await expect(p.locator('.surface path')).toHaveCount(1)
-})
-test('同轮两台设备交不同选项，先交的冻结，另一份仍可回看',async({page:p,browser})=>{
- const email=await login(p)
- await click(p,'开始练习');await click(p,'下一题')
- const other=await browser.newPage({baseURL:'http://127.0.0.1:3428'})
- await login(other,email,false)
- await click(other,'继续练习')
- await expect(other.locator('.answers button')).toHaveCount(4)
- let release!:()=>void
- const wait=new Promise<void>(ready=>release=ready)
- await other.route('**/api/study',async route=>{
-  if(route.request().postDataJSON().action.type==='save')await wait
-  await route.continue()
- })
- await Promise.all([p.locator('.answers button').nth(2).click(),other.locator('.answers button').nth(1).click()])
- await Promise.all([click(p,'提交本题'),click(other,'提交本题')])
- await expect(p.getByRole('heading',{name:'答对了'})).toBeVisible()
- release()
- await expect(other.getByText('学习记录',{exact:true})).toBeVisible()
- const entry=other.locator('button.line').filter({hasText:'第 2 题'})
- await expect(entry).toHaveCount(1)
- await entry.click()
- await expect(other.locator('.answers .selected')).toContainText('C')
- await click(other,'冲突副本 1')
- await expect(other.locator('.answers .selected')).toContainText('B')
- await click(other,'交卷原稿')
- await expect(other.locator('.answers .selected')).toContainText('C')
- await expect(other.getByText('答对了 · 看解析')).toBeVisible()
- await click(other,'复习')
- await expect(other.getByText('暂无待复测的题。')).toBeVisible()
- await other.close()
-})
-test('分数、选择和整数拒绝无效答案，修改后只冻结一次',async({page:p})=>{
- await login(p);await click(p,'开始练习')
- async function reject(message:string){
-  await click(p,'提交本题')
-  await expect(p.getByRole('status')).toContainText(message)
-  await expect(button(p,'提交本题')).toBeEnabled()
-  await expect(button(p,'交卷原稿')).toHaveCount(0)
- }
- await reject('请填写整数或分数')
- await p.getByPlaceholder('填写整数或分数').fill('1/0')
- await reject('分母不能为零')
- await p.getByPlaceholder('填写整数或分数').fill('2/4')
- await click(p,'提交本题')
- await expect(p.getByRole('heading',{name:'答对了'})).toBeVisible()
- await click(p,'下一题')
- await reject('请先选择答案')
- await p.locator('.answers button').first().click()
- await click(p,'提交本题')
- await expect(p.getByText('已加入复习',{exact:false})).toBeVisible()
- await click(p,'下一题')
- await expect(p.getByPlaceholder('也可输入解答')).toBeVisible()
- await click(p,'下一题')
- await p.getByPlaceholder('填写整数',{exact:true}).fill('5/1')
- await reject('请填写整数')
- await p.getByPlaceholder('填写整数',{exact:true}).fill('5')
- await click(p,'提交本题')
- await expect(p.getByRole('heading',{name:'答对了'})).toBeVisible()
- await click(p,'进展')
- await expect(p.locator('.metrics')).toContainText('2 / 3')
- await click(p,'复习');await click(p,'答错')
- await expect(p.locator('.line').filter({hasText:'第 2 题'})).toHaveCount(2)
-})
-test('改写转写后丢弃迟到意见，重开也不计核对（模拟）',async({page:p})=>{
- await login(p);await click(p,'课程');await p.getByText('第 3 题',{exact:false}).click()
- await write(p,'解答');await lasso(p,'解答');await click(p,'检查这一步')
- const field=p.getByPlaceholder('输入推导步骤')
- await field.fill('sin(3x)/(3x) → 1')
- let release!:()=>void,ready!:()=>void
- const wait=new Promise<void>(r=>release=r)
- const returned=new Promise<void>(r=>ready=r)
- let calls=0,applied=0
- p.on('request',r=>{if(r.url().endsWith('/model/confirm'))applied++})
- await p.route('**/api/model',async route=>{
-  calls++
-  const response=await route.fetch()
-  ready()
-  await wait
-  await route.fulfill({response})
- })
- await click(p,'确认并请 AI 核对');await click(p,'确认发送')
- await returned
- const cancelled=p.waitForResponse(r=>r.url().includes('/api/grants/')&&r.request().method()==='DELETE')
- await field.fill('sin(3x) ~ 3x')
- await cancelled
- const completed=p.waitForResponse('**/api/model')
- release()
- await completed
- await expect(field).toHaveValue('sin(3x) ~ 3x')
- await click(p,'返回')
- await p.getByText('第 3 题',{exact:false}).click()
- await click(p,'辅导')
- await expect(p.getByText('核对过步骤',{exact:true})).toHaveCount(0)
- await expect(p.getByText('提交前 · AI 核对意见')).toHaveCount(0)
- expect([calls,applied]).toEqual([1,0])
- await click(p,'提交本题')
- await expect(p.getByRole('heading',{name:'已交卷'})).toBeVisible()
-})
-test('横屏题面留出书写空间，题面批注与分母一起缩放',async({page:p})=>{
- await p.setViewportSize({width:960,height:700})
- await login(p);await click(p,'开始练习');await click(p,'下一题')
- const ink=p.locator('svg[aria-label=草稿纸]')
- const room=async()=>(await p.locator('.submit').boundingBox())!.y-(await ink.boundingBox())!.y
- await expect.poll(room).toBeGreaterThan(200)
- await click(p,'题面批注')
- const denominator=p.locator('.prompt .katex-html .mfrac .vlist > span').first()
- const center=async()=>{
-  const b=(await denominator.boundingBox())!
-  return [b.x+b.width/2,b.y+b.height/2] as const
- }
- await p.mouse.click(...await center())
- const dot=p.locator('svg[aria-label=题面] path')
- const distance=async()=>{
-  const [x,y]=await center()
-  const b=(await dot.boundingBox())!
-  return Math.hypot(b.x+b.width/2-x,b.y+b.height/2-y)
- }
- await expect.poll(distance).toBeLessThan(2)
- for(const [width,height] of [[1440,900],[820,1180],[390,844]]){
-  await p.setViewportSize({width,height})
-  await expect.poll(distance).toBeLessThan(2)
-  expect(await p.evaluate(()=>document.documentElement.scrollWidth)).toBe(width)
- }
-})
-test('从课程进入练习后连续专注，返回时找回列表位置',async({page:p})=>{
- await p.setViewportSize({width:390,height:640})
- await login(p);await click(p,'学习')
- const original=p.getByText('第 4 题',{exact:false})
- await original.evaluate(node=>node.scrollIntoView({block:'center'}))
- const y=await p.evaluate(()=>window.scrollY)
- expect(y).toBeGreaterThan(10)
- await original.click()
- await click(p,'专注视图')
- await click(p,'上一题')
- await expect(p.getByPlaceholder('也可输入解答')).toBeVisible()
- await expect(button(p,'专注视图')).toHaveAttribute('aria-pressed','true')
- await click(p,'返回')
- await expect(p.locator('h1')).toHaveText('课程')
- await expect.poll(()=>p.evaluate(()=>window.scrollY)).toBeCloseTo(y,0)
- await original.click()
- await expect(button(p,'专注视图')).toHaveAttribute('aria-pressed','false')
-})
-test('长稿底部圈选后原地录入与移动，撤销保留未选笔迹',async({page:p})=>{
- await p.setViewportSize({width:820,height:980})
- await login(p);await click(p,'开始练习')
- await write(p)
- for(let i=0;i<7;i++)await click(p,'增加空白')
- const surface=p.locator('svg[aria-label=草稿纸]')
- await surface.evaluate(el=>el.scrollIntoView({block:'end'}))
- const {x}= (await surface.boundingBox())!
- await p.mouse.move(x+50,475)
- await p.mouse.down();await p.mouse.move(x+96,489,{steps:4});await p.mouse.up()
- const strokes=surface.locator('path')
- await expect(strokes).toHaveCount(2)
- const first=await strokes.first().getAttribute('d')
- await click(p,'圈选')
- await p.mouse.move(x+29,450);await p.mouse.down()
- for(const [dx,y] of [[115,450],[115,515],[29,515],[29,450]]) await p.mouse.move(x+dx,y,{steps:4})
- await p.mouse.up()
- await expect(p.getByText('已圈选 1 笔')).toBeInViewport()
- await expect(button(p,'转换')).toBeInViewport()
- await click(p,'转换');await click(p,'录入 LaTeX')
- const field=p.getByLabel('LaTeX 公式')
- await expect(field).toBeFocused()
- await field.fill('x^{')
- await expect(button(p,'放到画布')).toBeDisabled()
- await field.fill('x^2')
- await click(p,'放到画布')
- const formula=p.locator('.block .katex')
- await expect(formula).toBeInViewport()
- const b=(await formula.boundingBox())!
- await p.mouse.move(b.x+4,b.y+4);await p.mouse.down()
- await p.mouse.move(b.x+104,b.y+44,{steps:8});await p.mouse.up()
- expect((await formula.boundingBox())!.x).toBeGreaterThan(b.x+90)
- await click(p,'撤销')
- await expect.poll(async()=>(await formula.boundingBox())!.x).toBeCloseTo(b.x,0)
- await click(p,'撤销')
- await expect(formula).toHaveCount(0)
- await expect(strokes.first()).toHaveAttribute('d',first!)
- await expect(strokes).toHaveCount(2)
-})
+test("分数、选择和整数拒绝无效答案，修改后只冻结一次", async ({ page: p }) => {
+  await login(p);
+  await click(p, "开始练习");
+  async function reject(message: string) {
+    await click(p, "提交本题");
+    await expect(p.getByRole("status")).toContainText(message);
+    await expect(button(p, "提交本题")).toBeEnabled();
+    await expect(button(p, "交卷原稿")).toHaveCount(0);
+  }
+  await reject("请填写整数或分数");
+  await p.getByPlaceholder("填写整数或分数").fill("1/0");
+  await reject("分母不能为零");
+  await p.getByPlaceholder("填写整数或分数").fill("2/4");
+  await click(p, "提交本题");
+  await expect(p.getByRole("heading", { name: "答对了" })).toBeVisible();
+  await click(p, "下一题");
+  await reject("请先选择答案");
+  await p.locator(".answers button").first().click();
+  await click(p, "提交本题");
+  await expect(p.getByText("已加入复习", { exact: false })).toBeVisible();
+  await click(p, "下一题");
+  await expect(p.getByPlaceholder("也可输入解答")).toBeVisible();
+  await click(p, "下一题");
+  await p.getByPlaceholder("填写整数", { exact: true }).fill("5/1");
+  await reject("请填写整数");
+  await p.getByPlaceholder("填写整数", { exact: true }).fill("5");
+  await click(p, "提交本题");
+  await expect(p.getByRole("heading", { name: "答对了" })).toBeVisible();
+  await click(p, "进展");
+  await expect(p.locator(".metrics")).toContainText("2 / 3");
+  await click(p, "复习");
+  await click(p, "答错");
+  await expect(p.locator(".line").filter({ hasText: "第 2 题" })).toHaveCount(2);
+});
+
+test("从课程进入练习后连续专注，返回时找回列表位置", async ({ page: p }) => {
+  await p.setViewportSize({ width: 390, height: 640 });
+  await login(p);
+  await click(p, "学习");
+  const original = p.getByText("第 4 题", { exact: false });
+  await original.evaluate((node) => node.scrollIntoView({ block: "center" }));
+  const y = await p.evaluate(() => window.scrollY);
+  expect(y).toBeGreaterThan(10);
+  await original.click();
+  await click(p, "专注视图");
+  await click(p, "上一题");
+  await expect(p.getByPlaceholder("也可输入解答")).toBeVisible();
+  await expect(button(p, "专注视图")).toHaveAttribute("aria-pressed", "true");
+  await click(p, "返回");
+  await expect(p.locator("h1")).toHaveText("课程");
+  await expect.poll(() => p.evaluate(() => window.scrollY)).toBeCloseTo(y, 0);
+  await original.click();
+  await expect(button(p, "专注视图")).toHaveAttribute("aria-pressed", "false");
+});

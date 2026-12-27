@@ -13,8 +13,7 @@ const server = await app(
       label: "模拟导师",
       batch: randomUUID(),
       limit: 20,
-      run: async (instruction) =>
-        instruction.includes("标签") ? "OK" : "这是测试用的讲解。",
+      run: async (instruction) => (instruction.includes("标签") ? "OK" : "这是测试用的讲解。"),
     },
     ink: {
       label: "模拟识别",
