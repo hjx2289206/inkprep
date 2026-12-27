@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import {ref,computed,watch} from 'vue'
 import {ArrowLeft,Check,Bookmark,Sparkles,X,ChevronLeft,ChevronRight,Maximize,Minimize} from 'lucide-vue-next'
+import Following from './Following.vue'
 import Ink from './Ink.vue'
 import {math} from './math'
 import ModelAction from './ModelAction.vue'
 import {useStudy} from './store'
 import type {Paper} from '@inkprep/contracts'
 const s=useStudy(),o=computed(()=>s.overview!),x=computed(()=>s.sheet!),a=computed(()=>x.value.attempt),q=computed(()=>s.item)
+const continuous=ref(localStorage.getItem('continuous')==='true')
+watch(continuous,value=>localStorage.setItem('continuous',String(value)))
 const panel=ref(false),full=ref(false),layer=ref<'main'|'scratch'>('main'),annotate=ref(false)
 const copy=ref(-1),frozen=ref(false)
 const draft=computed(()=>frozen.value?x.value.snapshot!:copy.value>=0?x.value.copies[copy.value]:x.value.draft)
@@ -42,7 +45,7 @@ async function resume(){
 <section class="work" :class="{full}">
 <div class="crumb row"><button class="plain" aria-label="返回" @click="s.go(x.book?'资料库':'今日')"><ArrowLeft/></button>
 <span v-if="q">{{q.course}}　/　{{q.chapter}}　/　{{review?'独立复测':'专题练习'}}</span><span v-else>{{x.book}}　/　{{x.title}}</span>
-<small class="right row"><Check v-if="s.status==='已保存'"/>{{s.status}}</small><button class="plain" aria-label="专注视图" @click="full=!full"><Minimize v-if="full"/><Maximize v-else/></button></div>
+<small class="right row"><Check v-if="s.status==='已保存'"/>{{s.status}}</small><button class="plain sequence" v-if="q&&!review&&idx+1<list.length" :aria-pressed="continuous" @click="continuous=!continuous">{{continuous?'单题书写':'连续书写'}}</button><button class="plain" aria-label="专注视图" @click="full=!full"><Minimize v-if="full"/><Maximize v-else/></button></div>
 <div class="copies row wrap" v-if="x.copies.length||x.snapshot">
 <button :class="{selected:!readonly}" @click="frozen=false;copy=-1">{{x.snapshot?'订正稿':'当前稿'}}</button>
 <button v-if="x.snapshot" :class="{selected:frozen}" @click="copy=-1;frozen=true">交卷原稿</button>
@@ -50,7 +53,7 @@ async function resume(){
 </div>
 <div v-if="s.pendingSubmit" class="note">正在核实交卷结果 <button @click="s.refresh">查询结果</button></div>
 <div v-if="q&&a" class="split" :class="{aside:panel}">
-<article :inert="!!s.pendingSubmit||s.busy">
+<div class="stack"><article :inert="!!s.pendingSubmit||s.busy">
 <div class="row wrap questionRow"><small>第 {{idx+1}} 题　/　共 {{list.length}} 题</small>
 <small v-if="a.assisted">已获帮助</small><small v-else-if="a.checked">核对过步骤</small>
 <button class="plain right" aria-label="收藏" @click="s.run({type:'flag',item:q.id,flag:'收藏'})"><Bookmark :fill="flags.includes('收藏')?'currentColor':'none'"/></button>
@@ -75,6 +78,8 @@ async function resume(){
 <button class="plain right" :class="{selected:flags.includes('不熟')}" @click="s.run({type:'flag',item:q.id,flag:'不熟'})">标记不熟</button>
 <button v-if="a.finished" @click="s.open(q.id,'again')">重新练习</button></div>
 </article>
+<Following v-if="continuous&&!review&&!readonly" v-for="(other,i) in list.slice(idx+1)" :key="other.id" :item="other" :number="idx+i+2"/>
+</div>
 <aside v-show="panel">
 <div class="row"><h3><Sparkles class="purple"/>学习辅导</h3><button class="plain right" aria-label="关闭辅导" @click="panel=false"><X/></button></div>
 <template v-if="review"><p>本轮独立完成，交卷后可回看旧稿。</p><button @click="panel=false">继续复测</button> <button @click="resume">转为普通练习</button></template>

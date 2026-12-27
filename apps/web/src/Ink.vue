@@ -5,7 +5,7 @@ import {blank,type Paper,type Point,type Stroke,type Block} from '@inkprep/contr
 import {uid,clone,useStudy} from './store'
 import ModelAction from './ModelAction.vue'
 import {math} from './math'
-const props=defineProps<{paper:Paper;area?:'annotation'|'main'|'scratch';infinite?:boolean;fixed?:boolean;locked?:boolean;label:string;diagnostic?:boolean}>()
+const props=defineProps<{paper:Paper;area?:'annotation'|'main'|'scratch';infinite?:boolean;fixed?:boolean;locked?:boolean;label:string;diagnostic?:boolean;related?:boolean}>()
 const emit=defineEmits<{change:[paper:Paper];diagnose:[]}>()
 const s=useStudy()
 const paper=computed(()=>props.paper),tools=[PenLine,Highlighter,Eraser,Lasso,Hand],names=['笔','荧光笔','橡皮擦','圈选','移动']
@@ -14,19 +14,24 @@ const svg=ref<SVGSVGElement>(),frame=ref<HTMLElement>(),w=ref(720),h=ref(600)
 const origin=ref<Point>([0,0]),zoom=ref(1),ratio=computed(()=>props.infinite?zoom.value:w.value/720)
 const mobile=ref(matchMedia('(max-width: 600px)').matches)
 const read=computed(()=>props.locked||props.infinite&&mobile.value)
-const view=computed(()=>props.infinite?[...origin.value,w.value/ratio.value,h.value/ratio.value]:[0,0,720,paper.value.height])
+const view=computed(()=>props.infinite?[...origin.value,w.value/ratio.value,h.value/ratio.value]:[0,0,720,shown.value.height])
 const current=ref<Paper>(),shown=computed(()=>current.value||paper.value)
+// 笔画结束后只读点列。撤销保留结构共享的快照，移动对象单独复制。
+function snapshot():Paper{
+ const p=paper.value
+ return {...p,strokes:[...p.strokes],objects:p.objects.map(b=>({...b}))}
+}
 const history:Paper[]=[],future:Paper[]=[]
 const past=ref(0),ahead=ref(0)
 const setPaper=(p:Paper)=>{past.value=history.length;ahead.value=future.length;emit('change',p)}
 function change(p:Paper){
- history.push(clone(paper.value));if(history.length>35)history.shift()
+ history.push(snapshot());if(history.length>35)history.shift()
  future.length=0;setPaper(p)
 }
 function undo(reverse=false){
  const prev=(reverse?future:history).pop()
  if(!prev)return
- ;(reverse?history:future).push(clone(paper.value))
+ ;(reverse?history:future).push(snapshot())
  prev.generation=Math.max(prev.generation,paper.value.generation)
  setPaper(prev)
 }
@@ -49,6 +54,7 @@ let pointer=-1,pan=false,last:Point=[0,0]
 const touches=new Map<number,Point>()
 const length=()=>{const [a,b]=[...touches.values()];return Math.hypot(a[0]-b[0],a[1]-b[1])}
 function down(e:PointerEvent){
+ if(!props.infinite&&tool.value===4)return
  if(e.button!==0||e.pointerType==='touch'&&pointer!==-1&&line.value&&onlyPen.value)return
  if(e.pointerType==='pen')onlyPen.value=true
  if(e.pointerType==='touch'&&props.infinite){
@@ -63,7 +69,8 @@ function down(e:PointerEvent){
  pointer=e.pointerId;last=[e.clientX,e.clientY]
  if(pan)return
  const p=at(e)
- current.value=clone(paper.value)
+ current.value=snapshot()
+ if(!props.infinite&&!props.fixed&&paper.value.auto&&tool.value<=1&&p[1]>paper.value.height-36)current.value.height+=300
  if(tool.value<=1)line.value={id:uid(),color:tool.value?'#efbd29':color.value,width:tool.value?16:width.value,points:[p]}
  if(tool.value===3)loop.value=[p]
  if(tool.value===2)move(e)
@@ -118,7 +125,7 @@ function resize(e:PointerEvent){
 }
 function beginResize(e:PointerEvent){
  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
- current.value=clone(paper.value);resizeY=e.clientY;startHeight=current.value.height
+ current.value=snapshot();resizeY=e.clientY;startHeight=current.value.height
 }
 function drop(){if(current.value){change(current.value);current.value=undefined}}
 const editing=ref<Block>()
@@ -127,7 +134,7 @@ function add(kind:Block['kind'],value=''){
  editing.value={id:uid(),kind,x:x+a*.26,y:y+b*.42,source:[...shown.value.selection],value,revision:s.sheet!.revision}
 }
 function place(){
- const p=clone(paper.value),b=editing.value!
+ const p=snapshot(),b=editing.value!
  b.value=b.value.trim()
  if(!b.value)return
  p.objects=p.objects.filter(x=>x.id!==b.id).concat(clone(b));editing.value=undefined;change(p)
@@ -136,7 +143,7 @@ let offset:Point=[0,0]
 function drag(e:PointerEvent,b:Block){
  if(read.value)return
  ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
- current.value=clone(paper.value)
+ current.value=snapshot()
  const p=at(e);offset=[p[0]-b.x,p[1]-b.y]
 }
 function shift(e:PointerEvent,b:Block){
@@ -153,12 +160,12 @@ const converting=ref(false)
 watch(()=>paper.value.selection.join(),()=>converting.value=false)
 </script>
 <template>
-<div class="ink">
+<div class="ink" :class="{slack:!fixed&&!infinite&&!shown.auto}">
 <div v-if="!read||infinite" class="tools">
 <strong>{{label}}</strong>
 <template v-if="!read">
 <button aria-label="撤销" :disabled="!past" @click="undo()"><Undo2/></button><button aria-label="重做" :disabled="!ahead" @click="undo(true)"><Redo2/></button>
-<i/><template v-for="(icon,i) in tools"><button v-if="infinite||i!==4" :aria-label="names[i]" :title="names[i]" :class="{on:tool===i}" @click="tool=i"><component :is="icon"/></button></template>
+<i/><template v-for="(icon,i) in tools"><button  :aria-label="names[i]" :title="names[i]" :class="{on:tool===i}" @click="tool=i"><component :is="icon"/></button></template>
 <i/>
 <button v-for="c in ['#272525','#5955bd','#a47a48']" :aria-label="'墨色 '+c" @click="color=c;tool=0"><span class="dot" :class="{chosen:c===color}" :style="{background:c}"/></button>
 <select v-model.number="width" aria-label="粗细"><option :value="1.6">细</option><option :value="2.8">中</option><option :value="5">粗</option></select>
@@ -168,8 +175,8 @@ watch(()=>paper.value.selection.join(),()=>converting.value=false)
 </template>
 <template v-if="infinite"><button aria-label="缩小" @click="scale(.8)"><Minus/></button>{{Math.round(zoom*100)}}%<button aria-label="放大" @click="scale(1.25)"><Plus/></button><button aria-label="回到原点" @click="zoom=1;origin=[0,0]"><LocateFixed/></button></template>
 </div>
-<div class="row wrap selectActions" v-if="!read&&selected.length"><span>已圈选 {{selected.length}} 笔</span><button v-if="!(s.sheet?.attempt?.mode==='review'&&!s.sheet.attempt.finished)" @click="converting=!converting"><ScanText/>转换</button><button v-if="diagnostic" @click="emit('diagnose')">检查这一步</button><button @click="change({...paper,selection:[]})">取消圈选</button></div>
-<div class="row wrap" :class="{note:converting}" v-if="!read&&!(s.sheet?.attempt?.mode==='review'&&!s.sheet.attempt.finished)">
+<div class="row wrap selectActions" v-if="!read&&selected.length"><span>已圈选 {{selected.length}} 笔</span><button v-if="!related&&!(s.sheet?.attempt?.mode==='review'&&!s.sheet.attempt.finished)" @click="converting=!converting"><ScanText/>转换</button><button v-if="diagnostic" @click="emit('diagnose')">检查这一步</button><button @click="change({...paper,selection:[]})">取消圈选</button></div>
+<div class="row wrap" :class="{note:converting}" v-if="!related&&!read&&!(s.sheet?.attempt?.mode==='review'&&!s.sheet.attempt.finished)">
 <ModelAction purpose="text" :area="area" :hidden="!converting" label="转换中英文" @result="add('text',$event)"/>
 <ModelAction purpose="latex" :area="area" :hidden="!converting" label="转换公式" @result="add('latex',$event)"/>
 <template v-if="converting"><span v-if="!s.overview?.ocr">识别暂未开启，可对照原稿录入。</span> <button @click="add('text')">录入文字</button> <button @click="add('latex')">录入 LaTeX</button></template>
@@ -182,9 +189,9 @@ watch(()=>paper.value.selection.join(),()=>converting.value=false)
 </div>
 <div class="paper" ref="frame" :class="{infinite,fixed}" :style="{height:infinite?'max(440px, 68dvh)':shown.height*ratio+'px'}">
 <slot :scale="ratio"/>
-<svg class="surface" :aria-label="label" ref="svg" :viewBox="view.join(' ')" :style="{touchAction:infinite||!read&&!onlyPen?'none':'pan-y'}" @pointerdown="down" @pointermove="move" @pointerup="end" @pointercancel="end">
+<svg class="surface" :aria-label="label" ref="svg" :viewBox="view.join(' ')" :style="{touchAction:infinite||!read&&!onlyPen&&tool!==4?'none':'pan-y'}" @pointerdown="down" @pointermove="move" @pointerup="end" @pointercancel="end">
 <g fill="none" stroke-linejoin="round" stroke-linecap="round">
-<path v-for="l in shown.strokes" :key="l.id" :d="draw(l)" :stroke="shown.selection.includes(l.id)?'#7663ed':l.color" :stroke-opacity="l.width===16?.42:1" :stroke-width="l.width"/>
+<path v-for="l in shown.strokes" :key="l.id" v-memo="[l,shown.selection.includes(l.id)]" :d="draw(l)" :stroke="shown.selection.includes(l.id)?'#7663ed':l.color" :stroke-opacity="l.width===16?.42:1" :stroke-width="l.width"/>
 <path v-if="line" :d="draw(line)" :stroke="line.color" :stroke-width="line.width" :opacity="line.width===16?.42:1"/>
 <polygon v-if="loop.length" :points="loop.join(' ')" stroke="#7067da" stroke-dasharray="6 4" stroke-width="2"/>
 </g></svg>

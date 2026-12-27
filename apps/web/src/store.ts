@@ -8,6 +8,7 @@ type Pending={op:string;action:Action}
 export const useStudy=defineStore('study',()=>{
 const user=ref(''),guest=ref(''),overview=ref<Overview>(),sheet=ref<Sheet>(),page=ref('今日'),notice=ref(''),status=ref(''),busy=ref(false),offline=ref(false),auth=ref(''),publicDevice=ref(false),switching=ref(false)
 const item=computed(()=>overview.value?.items.find(q=>q.id===sheet.value?.attempt?.item))
+const neighbors=ref<Record<string,Sheet>>({})
 const channel=new BroadcastChannel('inkprep.session')
 let epoch=0
 const prefix=()=>location.origin+'/'+user.value+'/'
@@ -16,7 +17,7 @@ const queue=new Map<string,Pending>()
 const pendingSubmit=ref('')
 let timer=0,writing=Promise.resolve(),flight:Promise<boolean>|undefined
 function reset(){
- epoch++;user.value='';guest.value='';overview.value=undefined;sheet.value=undefined;page.value='今日';notice.value='';status.value='';queue.clear();auth.value='登录';pendingSubmit.value='';switching.value=false;busy.value=false
+ epoch++;neighbors.value={};user.value='';guest.value='';overview.value=undefined;sheet.value=undefined;page.value='今日';notice.value='';status.value='';queue.clear();auth.value='登录';pendingSubmit.value='';switching.value=false;busy.value=false
 }
 async function api(path:string,body?:unknown,method=body?'POST':'GET'){
  const before=epoch
@@ -37,7 +38,9 @@ function error(e:any){
 function display(v:View,select=false){
  if(v.overview.user!==user.value)return
  overview.value=v.overview
+ if(v.sheet&&neighbors.value[v.sheet.id])neighbors.value[v.sheet.id]=v.sheet
  if(v.sheet&&(select||sheet.value?.id===v.sheet.id)){
+ if(select)neighbors.value={}
  sheet.value=v.sheet
  if(select){page.value=v.sheet.book?'笔记':'练习';window.scrollTo(0,0)}
  status.value=guest.value?'体验中':'已保存'
@@ -51,9 +54,9 @@ function persist(key:string,value?:Pending){
  if(current===epoch&&offline.value&&value&&queue.has(key))status.value='草稿已暂存本机'
  }).catch(()=>{if(current===epoch){status.value='暂存失败，请保留此页';notice.value=status.value}})
 }
-function changed(){
- const x=sheet.value
- if(!x||pendingSubmit.value)return
+function changed(){if(sheet.value)stage(sheet.value)}
+function stage(x:Sheet){
+ if(pendingSubmit.value)return
  const key=prefix()+tab+'/'+x.id
  const record:Pending={op:uid(),action:{type:'save',id:x.id,revision:x.revision,draft:clone(x.draft)}}
  queue.set(key,record);status.value='保存中…';persist(key,record)
@@ -79,9 +82,10 @@ async function sync(){
  latest.action.revision=v.sheet!.revision
  persist(key,clone(latest))
  if(sheet.value?.id===a.id)sheet.value.revision=v.sheet!.revision
+ if(neighbors.value[a.id])neighbors.value[a.id].revision=v.sheet!.revision
  return sync()
  }
- if(latest===record){queue.delete(key);persist(key);display(v);if(v.conflict)return false}
+ if(latest===record){queue.delete(key);persist(key);display(v);if(!queue.size)status.value=guest.value?'体验中':'已保存';if(v.conflict)return false}
  else return sync()
  }
  return true
@@ -127,7 +131,7 @@ async function run(action:Action,select=false){
 async function go(next:string){
  if(busy.value)return
  if(!await flush()&&queue.size){if(next==='我的')switching.value=true;return}
- sheet.value=undefined;page.value=next;notice.value='';window.scrollTo(0,0)
+ neighbors.value={};sheet.value=undefined;page.value=next;notice.value='';window.scrollTo(0,0)
  try{display(await api('today'))}catch(e){error(e)}
 }
 async function open(id:string,mode:'practice'|'again'|'review'='practice'){
@@ -200,5 +204,5 @@ window.addEventListener('pageshow',e=>{if(e.persisted)refresh()})
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
 window.setInterval(()=>{if(!document.hidden&&!offline.value&&!queue.size)refresh()},15000)
 watch(page,name=>document.title='InkPrep · '+name)
-return {pendingSubmit,page,sheet,overview,auth,publicDevice,guest,notice,status,busy,offline,switching,item,boot,login,demo,leave,open,go,history,note,changed,run,refresh,api,flush,error}
+return {neighbors,stage,pendingSubmit,page,sheet,overview,auth,publicDevice,guest,notice,status,busy,offline,switching,item,boot,login,demo,leave,open,go,history,note,changed,run,refresh,api,flush,error}
 })
