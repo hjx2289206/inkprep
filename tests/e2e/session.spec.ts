@@ -283,3 +283,24 @@ test("草稿已保存但回执丢失，异端更新后不替旧页面提交", as
   expect(submits).toBe(1);
   await other.close();
 });
+
+test("游客离线后没有新修改，网络恢复能继续做题", async ({ page: p }) => {
+  await p.goto("/");
+  await click(p, "体验样课");
+  await click(p, "开始练习");
+  await write(p);
+  await click(p, "辅导");
+  await click(p, "看提示");
+  await expect(p.getByText("已获帮助")).toBeVisible();
+  await p.context().setOffline(true);
+  await expect(button(p, "再提示一步")).toBeDisabled();
+  await click(p, "重新连接");
+  await expect(button(p, "提交本题")).toBeDisabled();
+  await p.context().setOffline(false);
+  await expect(button(p, "再提示一步")).toBeEnabled();
+  await expect(p.locator(".surface path")).toHaveCount(1);
+  await expect(p.getByText("提示 1 /", { exact: false })).toBeVisible();
+  await p.getByPlaceholder("填写整数或分数").fill("1/2");
+  await click(p, "提交本题");
+  await expect(p.getByText("答对了", { exact: true })).toBeVisible();
+});

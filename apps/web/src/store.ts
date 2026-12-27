@@ -494,15 +494,16 @@ export const useStudy = defineStore("study", () => {
   let refreshing = false;
   async function refresh() {
     if (!user.value || busy.value || refreshing) return;
-    if (guest.value) {
-      await flush();
-      return;
-    }
     refreshing = true;
     let verified = false;
     let reading: Sheet | undefined;
     const before = epoch;
     try {
+      if (guest.value) {
+        // 没有待同步笔迹时，也要确认样课服务已经恢复。
+        if ((await flush()) && before === epoch && offline.value) await api("today");
+        return;
+      }
       if (localStorage.getItem("signed-out") || (await api("session")).user !== user.value) {
         reset();
         return;
