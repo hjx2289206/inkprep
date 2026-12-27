@@ -3,7 +3,8 @@ import {ref,computed,watch} from 'vue'
 import {ArrowLeft,Check,Bookmark,Sparkles,X,ChevronLeft,ChevronRight,Maximize,Minimize} from 'lucide-vue-next'
 import Ink from './Ink.vue'
 import {math} from './math'
-import {useStudy,uid} from './store'
+import ModelAction from './ModelAction.vue'
+import {useStudy} from './store'
 import type {Paper} from '@inkprep/contracts'
 const s=useStudy(),o=computed(()=>s.overview!),x=computed(()=>s.sheet!),a=computed(()=>x.value.attempt),q=computed(()=>s.item)
 const panel=ref(false),full=ref(false),layer=ref<'main'|'scratch'>('main'),annotate=ref(false)
@@ -26,15 +27,12 @@ async function check(detail:boolean){
  const v=await s.run({type:'feedback',...coordinates(),detail,confirmed:true,source:x.value.draft.main.selection,transcript:transcript.value})
  if(v){diagnose.value=false;panel.value=true}
 }
-async function tutor(){
- if(!ask.value.trim()||!confirm('向 '+o.value.provider+' 发送本题题面、已开放的解析和本次提问？'))return
- try{
- const before=x.value
- const res=await s.api('model',{...coordinates(),question:ask.value,op:uid(),provider:o.value.provider})
- if(s.sheet===before)reply.value=res.text
- }catch(e){s.error(e)}
+async function opinion(){
+ const current=x.value
+ const v=await s.api('today?id='+current.id)
+ if(s.sheet===current){s.sheet=v.sheet;diagnose.value=false}
 }
-watch(()=>x.value.draft.main.selection.join(),()=>{diagnose.value=false;transcript.value=''})
+watch(()=>s.sheet?.draft.main.selection.join(),()=>{diagnose.value=false;transcript.value=''})
 async function resume(){
  if(!confirm('保留当前草稿，转为练习后另行复测。查看旧稿会重新计时。'))return
  await s.run({type:'resume',id:x.value.id})
@@ -58,11 +56,11 @@ async function resume(){
 <button class="plain right" aria-label="收藏" @click="s.run({type:'flag',item:q.id,flag:'收藏'})"><Bookmark :fill="flags.includes('收藏')?'currentColor':'none'"/></button>
 <button class="plain" @click="annotate=!annotate">{{annotate?'收起工具':'题面批注'}}</button>
 <button v-if="!panel" class="purple" @click="panel=true"><Sparkles/>辅导</button></div>
-<Ink :paper="draft.annotation" fixed :locked="!annotate||readonly" label="题面" @change="update('annotation',$event)" v-slot="{scale}">
+<Ink area="annotation" :paper="draft.annotation" fixed :locked="!annotate||readonly" label="题面" @change="update('annotation',$event)" v-slot="{scale}">
 <div class="prompt" :style="{transform:'scale('+scale+')'}"><h2>{{q.title}}</h2><div v-html="math(q.formula)"/></div></Ink>
 <div v-if="q.kind==='choice'" class="row wrap answers"><button v-for="(option,i) in q.options" :disabled="!!a.finished||readonly" :class="{selected:draft.answer==='ABCD'[i]}" @click="draft.answer='ABCD'[i];s.changed()">{{'ABCD'[i]}}　{{option}}</button></div>
 <div v-if="q.kind==='written'" class="row wrap answers"><button @click="layer='main'" :class="{selected:layer==='main'}">作答区</button><button @click="layer='scratch'" :class="{selected:layer==='scratch'}">草稿区</button><small>交卷只提交作答区</small></div>
-<Ink :key="layer+copy+frozen" :paper="draft[layer]" :label="q.kind==='written'&&layer==='main'?'解答':'草稿纸'" :diagnostic="q.kind==='written'&&layer==='main'&&!review" :locked="readonly" @change="update(layer,$event)" @diagnose="diagnose=true;panel=true"/>
+<Ink :area="layer" :key="layer+copy+frozen" :paper="draft[layer]" :label="q.kind==='written'&&layer==='main'?'解答':'草稿纸'" :diagnostic="q.kind==='written'&&layer==='main'&&!review" :locked="readonly" @change="update(layer,$event)" @diagnose="diagnose=true;panel=true"/>
 <div class="submit row wrap">
 <button class="plain" :disabled="!idx" @click="s.open(list[idx-1].id)"><ChevronLeft/>上一题</button>
 <template v-if="!a.finished&&!readonly">
@@ -77,7 +75,7 @@ async function resume(){
 <button class="plain right" :class="{selected:flags.includes('不熟')}" @click="s.run({type:'flag',item:q.id,flag:'不熟'})">标记不熟</button>
 <button v-if="a.finished" @click="s.open(q.id,'again')">重新练习</button></div>
 </article>
-<aside v-if="panel">
+<aside v-show="panel">
 <div class="row"><h3><Sparkles class="purple"/>学习辅导</h3><button class="plain right" aria-label="关闭辅导" @click="panel=false"><X/></button></div>
 <template v-if="review"><p>本轮独立完成，交卷后可回看旧稿。</p><button @click="panel=false">继续复测</button> <button @click="resume">转为普通练习</button></template>
 <template v-else>
@@ -88,16 +86,16 @@ async function resume(){
 <button v-if="q.kind==='written'" @click="s.run({type:'mistake',id:x.id})">这一步做错了，加入复习</button>
 <button v-if="o.due[q.id]" @click="s.go('复习')">查看复习时间</button>
 </template>
-<div v-if="diagnose" class="note"><h3>核对这一步</h3><p>请对照圈选的笔迹，输入这一步的算式。检查由内置规则完成。</p><textarea v-model="transcript" maxlength="500" placeholder="输入推导步骤"/>
+<div v-if="q.kind==='written'" :class="{note:diagnose}"><template v-if="diagnose"><h3>核对这一步</h3><p>请对照圈选的笔迹，核对这一步的算式。</p></template><ModelAction :hidden="!diagnose" v-if="!a.finished" purpose="transcribe" label="识别这一步" @result="transcript=$event"/><template v-if="diagnose"><textarea v-model="transcript" maxlength="500" placeholder="输入推导步骤"/>
 <small>核对后会留下记录。查看具体纠错会计为受助。</small>
-<button :disabled="!transcript.trim()" @click="check(false)">确认并核对正误</button><button :disabled="!transcript.trim()" @click="check(true)">确认并查看纠错</button></div>
-<div class="note" v-for="f in [...a.feedback].reverse()"><small>{{f.stage}} · 步骤核对</small><p>{{f.transcript}}</p>{{f.message}}<button v-if="f.kind==='help'" @click="s.open('variant.v1')">补练一道</button></div>
+</template><ModelAction :hidden="!diagnose" v-if="!a.finished" purpose="diagnose" label="确认并请 AI 核对" :text="transcript" @result="opinion"/><template v-if="diagnose"><small>按题目规则检查</small><button :disabled="!transcript.trim()" @click="check(false)">确认并核对正误</button><button :disabled="!transcript.trim()" @click="check(true)">确认并查看纠错</button></template></div>
+<div class="note" v-for="f in [...a.feedback].reverse()"><small>{{f.stage}} · {{f.origin==='model'?'AI 核对意见':'步骤核对'}}</small><p>{{f.transcript}}</p>{{f.message}}<button v-if="f.kind==='help'" @click="s.open('variant.v1')">补练一道</button></div>
 <small v-if="a.hints.length">老师提示</small>
 <p v-for="(hint,i) in a.hints"><b class="purple">提示 {{i+1}}</b><br>{{hint}}</p>
 <template v-if="!a.finished"><p v-if="!a.hints.length">看提示后，这次不计为独立完成。</p>
 <div class="row wrap"><button class="primary" :disabled="s.offline||s.busy" @click="s.run({type:'hint',...coordinates()})">{{a.hints.length?'再提示一步':'看提示'}}</button><button @click="panel=false">我自己试试</button></div>
 <p v-if="q.kind==='written'">在作答区圈选笔迹，可检查这一步。</p></template>
-<template v-if="a.finished&&o.ai&&o.provider"><h3>AI 导师</h3><p>{{reply}}</p><textarea maxlength="160" v-model="ask" placeholder="继续问这一步…"/><button @click="tutor">提问</button></template>
+<template v-if="a.finished&&o.ai&&o.provider&&panel"><h3>AI 导师</h3><p>{{reply}}</p><textarea maxlength="160" v-model="ask" placeholder="继续问这一步…"/><ModelAction purpose="tutor" label="提问" :text="ask" @result="reply=$event"/></template>
 <small class="foot" v-else-if="!o.provider||!o.ai">AI 导师暂未开启</small>
 </template></aside>
 </div>

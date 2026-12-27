@@ -20,7 +20,7 @@ function reset(){
 }
 async function api(path:string,body?:unknown,method=body?'POST':'GET'){
  const before=epoch
- const response=await fetch('/api/'+path,{method,signal:AbortSignal.timeout(path==='model'?35000:10000),headers:{'x-inkprep':'1',...(user.value?{'x-user':user.value}:{}),...(guest.value?{'x-guest':guest.value}:{}),...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined})
+ const response=await fetch('/api/'+path,{method,keepalive:method==='DELETE',signal:AbortSignal.timeout(path==='model'?35000:10000),headers:{'x-inkprep':'1',...(user.value?{'x-user':user.value}:{}),...(guest.value?{'x-guest':guest.value}:{}),...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined})
  const data=await response.json()
  if(before!==epoch)throw Error('账号已切换')
  if(!response.ok){

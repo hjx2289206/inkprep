@@ -3,8 +3,9 @@ import {computed,onMounted,onUnmounted,ref,watch} from 'vue'
 import {Undo2,Redo2,PenLine,Highlighter,Eraser,Lasso,Hand,Trash2,Plus,Minus,GripHorizontal,Type,Sigma,ScanText,Move,Check,X,LocateFixed} from 'lucide-vue-next'
 import {blank,type Paper,type Point,type Stroke,type Block} from '@inkprep/contracts'
 import {uid,clone,useStudy} from './store'
+import ModelAction from './ModelAction.vue'
 import {math} from './math'
-const props=defineProps<{paper:Paper;infinite?:boolean;fixed?:boolean;locked?:boolean;label:string;diagnostic?:boolean}>()
+const props=defineProps<{paper:Paper;area?:'annotation'|'main'|'scratch';infinite?:boolean;fixed?:boolean;locked?:boolean;label:string;diagnostic?:boolean}>()
 const emit=defineEmits<{change:[paper:Paper];diagnose:[]}>()
 const s=useStudy()
 const paper=computed(()=>props.paper),tools=[PenLine,Highlighter,Eraser,Lasso,Hand],names=['笔','荧光笔','橡皮擦','圈选','移动']
@@ -121,9 +122,9 @@ function beginResize(e:PointerEvent){
 }
 function drop(){if(current.value){change(current.value);current.value=undefined}}
 const editing=ref<Block>()
-function add(kind:Block['kind']){
+function add(kind:Block['kind'],value=''){
  const [x,y,a,b]=view.value
- editing.value={id:uid(),kind,x:x+a*.26,y:y+b*.42,source:[...shown.value.selection],value:'',revision:s.sheet!.revision}
+ editing.value={id:uid(),kind,x:x+a*.26,y:y+b*.42,source:[...shown.value.selection],value,revision:s.sheet!.revision}
 }
 function place(){
  const p=clone(paper.value),b=editing.value!
@@ -167,8 +168,12 @@ watch(()=>paper.value.selection.join(),()=>converting.value=false)
 </template>
 <template v-if="infinite"><button aria-label="缩小" @click="scale(.8)"><Minus/></button>{{Math.round(zoom*100)}}%<button aria-label="放大" @click="scale(1.25)"><Plus/></button><button aria-label="回到原点" @click="zoom=1;origin=[0,0]"><LocateFixed/></button></template>
 </div>
-<div class="row wrap selectActions" v-if="!read&&selected.length"><span>已圈选 {{selected.length}} 笔</span><button @click="converting=!converting"><ScanText/>转换</button><button v-if="diagnostic" @click="emit('diagnose')">检查这一步</button><button @click="change({...paper,selection:[]})">取消圈选</button></div>
-<div class="note" v-if="converting">手写识别暂未开启。可以对照原稿录入。 <button @click="add('text')">录入文字</button> <button @click="add('latex')">录入 LaTeX</button></div>
+<div class="row wrap selectActions" v-if="!read&&selected.length"><span>已圈选 {{selected.length}} 笔</span><button v-if="!(s.sheet?.attempt?.mode==='review'&&!s.sheet.attempt.finished)" @click="converting=!converting"><ScanText/>转换</button><button v-if="diagnostic" @click="emit('diagnose')">检查这一步</button><button @click="change({...paper,selection:[]})">取消圈选</button></div>
+<div class="row wrap" :class="{note:converting}" v-if="!read&&!(s.sheet?.attempt?.mode==='review'&&!s.sheet.attempt.finished)">
+<ModelAction purpose="text" :area="area" :hidden="!converting" label="转换中英文" @result="add('text',$event)"/>
+<ModelAction purpose="latex" :area="area" :hidden="!converting" label="转换公式" @result="add('latex',$event)"/>
+<template v-if="converting"><span v-if="!s.overview?.ocr">识别暂未开启，可对照原稿录入。</span> <button @click="add('text')">录入文字</button> <button @click="add('latex')">录入 LaTeX</button></template>
+</div>
 <div v-if="editing" class="note">
 <label>{{editing.kind==='latex'?'LaTeX 公式':'文字'}}<input v-model="editing.value" maxlength="2500" @keyup.enter="place"/></label>
 <div v-if="editing.kind==='latex'" v-html="math(editing.value)"></div>
