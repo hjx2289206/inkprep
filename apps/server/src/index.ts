@@ -2,7 +2,7 @@ import { app } from "./app";
 import { connect } from "./db";
 import { resolve } from "node:path";
 import { existsSync } from "node:fs";
-import serve from "@fastify/static";
+import {serve} from "./web";
 const sql = connect(process.env.INKPREP_DB);
 const server = await app(sql);
 const root = resolve("apps/web/dist");
