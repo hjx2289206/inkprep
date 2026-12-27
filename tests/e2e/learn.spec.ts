@@ -1,7 +1,11 @@
 import {test,expect,type Page} from '@playwright/test'
 import {randomUUID} from 'node:crypto'
 const button=(p:Page,name:string)=>p.getByRole('button',{name,exact:true}).first()
-const click=async(p:Page,name:string)=>button(p,name).click()
+async function click(p:Page,name:string){
+ if(['清空','插入公式','插入文字'].includes(name)&&!await button(p,name).isVisible())
+  await button(p,'更多工具').click()
+ await button(p,name).click()
+}
 const monday=Date.parse('2026-12-21T20:00:00+08:00')
 async function clock(p:Page,time:number){expect((await p.request.post('/clock',{data:String(time),headers:{'content-type':'text/plain'}})).ok()).toBeTruthy()}
 async function login(p:Page,email=randomUUID()+'@example.test',register=true){
@@ -534,4 +538,31 @@ test('一个账号两个目标，今日安排跨设备、章节进度和凌晨�
  await p.getByLabel('可用时间').selectOption('0')
  await expect(p.getByText('已完成 0 / 1')).toBeVisible()
  await other.close()
+})
+
+test('首屏、前端包和提示响应都不包含未领取提示或参考解法',async({page:p})=>{
+ const responses:string[]=[]
+ p.on('response',async response=>{
+  if(response.status()===200&&['script','fetch','document'].includes(response.request().resourceType()))responses.push(await response.text())
+ })
+ await login(p);await click(p,'开始练习')
+ await click(p,'辅导')
+ const text=()=>responses.join('\n')
+ expect(text()).not.toContain('先想办法消去分子里的根号')
+ expect(text()).not.toContain('用平方差公式')
+ expect(text()).not.toContain('分母不能为零')
+ expect(text()).not.toContain('极限是 1/2')
+ await click(p,'看提示')
+ await expect(p.getByText('提示 1 / 3')).toBeVisible()
+ await expect(p.locator('aside .equation .katex')).toHaveCount(1)
+ expect(text()).not.toContain('用平方差公式')
+ expect(text()).not.toContain('极限是 1/2')
+ await click(p,'再提示一步')
+ await expect(p.getByText('提示 2 / 3')).toBeVisible()
+ expect(text()).not.toContain('再看分母趋向哪个数')
+ await click(p,'再提示一步')
+ await expect(p.getByText('本题提示已看完')).toBeVisible()
+ expect(text()).not.toContain('极限是 1/2')
+ await p.getByPlaceholder('填写整数或分数').fill('1/2');await click(p,'提交本题')
+ await expect(p.getByText('极限是 1/2',{exact:false})).toBeVisible()
 })

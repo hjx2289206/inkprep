@@ -1,7 +1,8 @@
-import type { Item, Draft } from "@inkprep/contracts";
+import type { Item, Draft, Hint } from "@inkprep/contracts";
 export type Question = Item & {
   key?: string;
-  steps: string[];
+  steps: (Hint | string)[];
+  solutionFormula?: string;
   solution: string;
 };
 const course = "高等数学",
@@ -15,10 +16,20 @@ export const questions: Question[] = [
     formula: String.raw`\lim_{x\to0}\frac{\sqrt{1+x}-1}{x}`,
     kind: "fraction",
     key: "1/2",
+    solutionFormula: String.raw`\frac{1}{\sqrt{1+x}+1}\;\longrightarrow\;\frac{1}{2}`,
     steps: [
-      "直接代入得到 0/0。先把分子里的根号消去。",
-      "用平方差公式。分子和分母同乘根号项与 1 的和。",
-      "约去公因子 x，再看分母趋向哪个数。",
+      {
+        text: "直接代入得到 0/0 型。先想办法消去分子里的根号。",
+        formula: String.raw`\sqrt{1+x}-1\;\longrightarrow\; 0`,
+      },
+      {
+        text: "用平方差公式。分子和分母同乘根号项与 1 的和。",
+        formula: String.raw`(a-b)(a+b)=a^2-b^2`,
+      },
+      {
+        text: "约去公因子 x，再看分母趋向哪个数。",
+        formula: String.raw`\frac{x}{x(\sqrt{1+x}+1)}`,
+      },
     ],
     solution:
       "分子分母同乘 √(1+x)+1。分子变成 x，约去 x 后得到 1/(√(1+x)+1)，极限是 1/2。",
@@ -32,6 +43,7 @@ export const questions: Question[] = [
     kind: "choice",
     options: ["0", "2", "4", "不存在"],
     key: "C",
+    solutionFormula: "(x-2)(x+2) / (x-2) = x+2",
     steps: ["先分解分子，再观察能约去的因子。", "当 x ≠ 2 时，可以约去 x−2。"],
     solution:
       "分子等于 (x−2)(x+2)。在 2 附近且 x ≠ 2 时，原式等于 x+2，极限为 4。",
@@ -44,8 +56,14 @@ export const questions: Question[] = [
     formula: String.raw`\lim_{x\to0}\frac{\sin(3x)}{x}`,
     kind: "written",
     steps: [
-      "把正弦的自变量和分母写成相同的形式。",
-      "把分母换成 3x 后，记得补偿这个倍数。",
+      {
+        text: "把正弦的自变量和分母写成相同的形式。",
+        formula: String.raw`\lim_{t\to0}\frac{\sin t}{t}=1`,
+      },
+      {
+        text: "把分母换成 3x 后，记得补偿这个倍数。",
+        formula: String.raw`\frac{\sin(3x)}{x} = \square\cdot\frac{\sin(3x)}{3x}`,
+      },
     ],
     solution:
       "令 t=3x，则原式为 3·sin(t)/t。由基本极限 sin(t)/t → 1，得到极限 3。也可用 sin(3x) 与 3x 的等价关系。",
@@ -68,7 +86,13 @@ export const questions: Question[] = [
     title: "用极限的定义证明",
     formula: String.raw`\lim_{x\to1}(2x+1)=3`,
     kind: "written",
-    steps: ["从 |2x+1−3| 开始整理。", "把允许的误差与 |x−1| 联系起来。"],
+    steps: [
+      "从 |2x+1−3| 开始整理。",
+      {
+        text: "把允许的误差与 |x−1| 联系起来。",
+        formula: "2|x-1|<\\varepsilon",
+      },
+    ],
     solution:
       "任取 ε>0，令 δ=ε/2。当 0<|x−1|<δ 时，|2x+1−3|=2|x−1|<ε，故极限成立。",
   },
@@ -84,10 +108,18 @@ export const questions: Question[] = [
     solution: "化成 (2+1/n)/(1+2/n)，分子趋于 2，分母趋于 1，故极限为 2。",
   },
 ];
-export const items = questions.map(({ steps, key, solution, ...item }) => ({
-  ...item,
-  hintCount: steps.length,
-}));
+export const items: Item[] = questions.map(
+  ({ id, course, chapter, title, formula, kind, options, steps }) => ({
+    id,
+    course,
+    chapter,
+    title,
+    formula,
+    kind,
+    options,
+    hintCount: steps.length,
+  }),
+);
 export class Problem extends Error {
   constructor(
     message: string,

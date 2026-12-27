@@ -81,12 +81,13 @@ export type Feedback = {
   message: string;
   kind: "check" | "help" | "unclear";
 };
+export type Hint = { text: string; formula?: string; received?: number };
 export type Attempt = {
   id: string;
   item: string;
   round: number;
   mode: "practice" | "review";
-  hints: string[];
+  hints: (string | Hint)[];
   help: number;
   checked: boolean;
   selfMistake?: number;
@@ -110,6 +111,7 @@ export type Sheet = {
   attempt?: Attempt;
   snapshot?: Draft;
   solution?: string;
+  solutionFormula?: string;
   receipt?: string;
   book?: string;
   title?: string;

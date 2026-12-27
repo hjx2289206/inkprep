@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {ref,computed,watch} from 'vue'
 import {ArrowLeft,Check,Bookmark,Sparkles,X,ChevronLeft,ChevronRight,Maximize,Minimize} from 'lucide-vue-next'
+import Hints from "./Hints.vue"
 import StepNotes from './StepNotes.vue'
 import Following from './Following.vue'
 import Ink from './Ink.vue'
@@ -55,7 +56,7 @@ async function resume(){
 <template>
 <section class="work" :class="{full}">
 <div class="crumb row"><button class="plain" aria-label="返回" @click="s.go(x.book?'资料库':'今日')"><ArrowLeft/></button>
-<span v-if="q">{{q.course}}　/　{{q.chapter}}　/　{{review?'独立复测':'专题练习'}}</span><span v-else>{{x.book}}　/　{{x.title}}</span>
+<span v-if="q"><span class="courseName">{{q.course}}　/　</span>{{q.chapter}}　/　{{review?'独立复测':'专题练习'}}</span><span v-else>{{x.book}}　/　{{x.title}}</span>
 <small class="right row"><Check v-if="s.status==='已保存'"/>{{s.status}}</small><button class="plain sequence" v-if="q&&!review&&idx+1<list.length" :aria-pressed="continuous" @click="continuous=!continuous">{{continuous?'单题书写':'连续书写'}}</button><button class="plain" aria-label="专注视图" @click="full=!full"><Minimize v-if="full"/><Maximize v-else/></button></div>
 <div class="copies row wrap" v-if="x.copies.length||x.snapshot">
 <button :class="{selected:!readonly}" @click="viewDraft('main')">{{x.snapshot?'订正稿':'当前稿'}}</button>
@@ -104,7 +105,7 @@ async function resume(){
 <p v-else-if="a.correct===false||a.skipped">已加入复习，隔天再试一次。</p>
 <p v-if="a.seenBeforeSubmission">交卷前查看过旧解法，已安排下次复测。</p>
 <p v-if="a.uncertain">独立性待核实，复测已保留。</p>
-<h3>参考解法</h3><p>{{x.solution}}</p>
+<h3>参考解法</h3><p>{{x.solution}}</p><div v-if="x.solutionFormula" class="equation" v-html="math(x.solutionFormula)"/>
 <template v-if="q.kind==='written'">
 <small v-if="a.selfMistake">已标记有误，已安排复测</small>
 <button v-else @click="s.run({type:'mistake',id:x.id})">这一步做错了，加入复习</button>
@@ -113,11 +114,7 @@ async function resume(){
 <button v-if="o.due[q.id]" @click="s.go('复习')">查看复习时间</button>
 </template>
 <StepNotes v-if="q.kind==='written' && copy < 0 && !a.parked" :diagnosing="diagnose" :source="draft.main.selection" :original="frozen" @close="diagnose=false"/>
-<small v-if="a.hints.length">老师提示</small>
-<p v-for="(hint,i) in a.hints"><b class="purple">提示 {{i+1}}</b><br>{{hint}}</p>
-<template v-if="!a.finished"><p v-if="!a.hints.length">看提示后，这次不计为独立完成。</p>
-<div class="row wrap"><small v-if="q.hintCount===a.hints.length">本题提示已看完</small><button v-else class="primary" :disabled="s.offline||s.busy" @click="s.run({type:'hint',...coordinates()})">{{a.hints.length?'再提示一步':'看提示'}}</button><button @click="panel=false">我自己试试</button></div>
-<p v-if="q.kind==='written'">在作答区圈选笔迹，可检查这一步。</p></template>
+<Hints @close="panel=false"/>
 <template v-if="a.finished&&o.ai&&o.provider&&panel"><h3>AI 导师</h3><p>{{reply}}</p><textarea maxlength="160" v-model="ask" placeholder="继续问这一步…"/><ModelAction purpose="tutor" label="提问" :text="ask" @result="reply=$event"/></template>
 <small class="foot" v-else-if="!o.provider||!o.ai">AI 导师暂未开启</small>
 </template></aside>

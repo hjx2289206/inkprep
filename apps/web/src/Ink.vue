@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref,watch,nextTick} from 'vue'
-import {Undo2,Redo2,PenLine,Highlighter,Eraser,Lasso,Hand,Trash2,Plus,Minus,GripHorizontal,Type,Sigma,ScanText,Maximize,Check,X,LocateFixed} from 'lucide-vue-next'
+import {Undo2,Redo2,PenLine,Highlighter,Eraser,Lasso,Hand,Trash2,Plus,Minus,GripHorizontal,Type,Sigma,ScanText,Maximize,Check,X,LocateFixed,Ellipsis} from 'lucide-vue-next'
 import {blank,type Paper,type Point,type Stroke,type Block} from '@inkprep/contracts'
 import {uid,clone,useStudy} from './store'
 import ModelAction from './ModelAction.vue'
@@ -13,6 +13,10 @@ const paper=computed(()=>props.paper),tools=[PenLine,Highlighter,Eraser,Lasso,Ha
 const inspect=computed(()=>props.locked&&props.diagnostic)
 const tool=ref(inspect.value?3:0),color=ref('#272525'),width=ref(2.8),onlyPen=ref(false)
 const svg=ref<SVGSVGElement>(),frame=ref<HTMLElement>(),w=ref(720),h=ref(600)
+const colors=['#272525','#5955bd','#a47a48']
+const expanded=ref(false)
+const compact=computed(()=>w.value<(props.infinite?955:775))
+const showColors=computed(()=>w.value>=(props.infinite?820:585))
 const origin=ref<Point>([0,0]),zoom=ref(1),ratio=computed(()=>props.infinite?zoom.value:w.value/720)
 const mobile=ref(matchMedia('(max-width: 600px)').matches)
 const read=computed(()=>props.locked||props.infinite&&mobile.value)
@@ -205,24 +209,28 @@ const observer=new ResizeObserver(([entry])=>{
 onMounted(()=>observer.observe(frame.value!))
 onUnmounted(()=>observer.disconnect())
 const converting=ref(false)
+watch(tool,()=>expanded.value=false)
 watch(()=>paper.value.selection.join(),()=>converting.value=false)
 </script>
 <template>
 <div class="ink" :class="{slack:!fixed&&!infinite&&!shown.auto}">
 <div v-if="inspect" class="tools"><button class="on" aria-label="圈选"><Lasso/></button><small>圈选原稿上的步骤进行复核</small></div>
-<div v-if="!read||infinite" class="tools">
+<div v-if="!read||infinite" class="tools" :class="{compact}">
 <strong>{{label}}</strong>
 <template v-if="!read">
 <button aria-label="撤销" :disabled="!past" @click="undo()"><Undo2/></button><button aria-label="重做" :disabled="!ahead" @click="undo(true)"><Redo2/></button>
 <i/><template v-for="(icon,i) in tools"><button  :aria-label="names[i]" :title="names[i]" :class="{on:tool===i}" @click="tool=i"><component :is="icon"/></button></template>
 <i/>
-<button v-for="c in ['#272525','#5955bd','#a47a48']" :aria-label="'墨色 '+c" @click="color=c;tool=0"><span class="dot" :class="{chosen:c===color}" :style="{background:c}"/></button>
+<template v-if="showColors"><button v-for="c in colors" :key="c" :aria-label="'墨色 '+c" @click="color=c;tool=0"><span class="dot" :class="{chosen:c===color}" :style="{background:c}"/></button></template>
+<button v-if="compact" class="moreTools" title="墨色、粗细和插入" aria-label="更多工具" :aria-expanded="expanded" :class="{selected:expanded}" @click="expanded=!expanded"><Ellipsis/></button>
+<div v-if="!compact||expanded" class="extraTools">
+<button v-for="c in showColors?[]:colors" :key="c" :aria-label="'墨色 '+c" @click="color=c;tool=0"><span class="dot" :class="{chosen:c===color}" :style="{background:c}"/></button>
 <select v-model.number="width" aria-label="粗细"><option :value="1.6">细</option><option :value="2.8">中</option><option :value="5">粗</option></select>
-<button aria-label="插入文字" @click="add('text')"><Type/></button><button aria-label="插入公式" @click="add('latex')"><Sigma/></button>
+<button aria-label="插入文字" @click="add('text');expanded=false"><Type/></button><button aria-label="插入公式" @click="add('latex');expanded=false"><Sigma/></button>
 <button aria-label="清空" @click="change({...blank(paper.height),auto:paper.auto,generation:paper.generation+1})"><Trash2/></button>
-<label><input type="checkbox" v-model="onlyPen">仅用笔</label>
+<label><input type="checkbox" v-model="onlyPen">仅用笔</label></div>
 </template>
-<template v-if="infinite"><button aria-label="缩小" @click="scale(.8)"><Minus/></button>{{Math.round(zoom*100)}}%<button aria-label="放大" @click="scale(1.25)"><Plus/></button><button aria-label="显示全部" title="显示全部" @click="fit"><Maximize/></button><button aria-label="回到原点" @click="zoom=1;origin=[0,0]"><LocateFixed/></button></template>
+<div class="zoomTools" v-if="infinite"><button aria-label="缩小" @click="scale(.8)"><Minus/></button>{{Math.round(zoom*100)}}%<button aria-label="放大" @click="scale(1.25)"><Plus/></button><button aria-label="显示全部" title="显示全部" @click="fit"><Maximize/></button><button aria-label="回到原点" @click="zoom=1;origin=[0,0]"><LocateFixed/></button></div>
 </div>
 <div class="row wrap selectActions" v-if="(!read||inspect)&&selected.length"><span>已圈选 {{selected.length}} 笔</span><button v-if="!read&&!related&&!(s.sheet?.attempt?.mode==='review'&&!s.sheet.attempt.finished)" @click="converting=!converting"><ScanText/>转换</button><button v-if="diagnostic" @click="emit('diagnose')">检查这一步</button><button @click="inspect?emit('change',{...paper,selection:[]}):change({...paper,selection:[]})">取消圈选</button></div>
 <div class="row wrap" :class="{note:converting}" v-if="!related&&!read&&!(s.sheet?.attempt?.mode==='review'&&!s.sheet.attempt.finished)">

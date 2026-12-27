@@ -111,7 +111,11 @@ export function view(s: State, time: number, id?: string): View {
   if (sheet?.attempt?.finished)
     return {
       overview,
-      sheet: { ...sheet, solution: question(sheet.attempt.item).solution },
+      sheet: {
+        ...sheet,
+        solution: question(sheet.attempt.item).solution,
+        solutionFormula: question(sheet.attempt.item).solutionFormula,
+      },
     };
   return { overview, sheet };
 }
@@ -330,7 +334,10 @@ export function apply(
   if (act.type === "hint") {
     const hint = q.steps[a.hints.length];
     if (!hint) throw new Problem("提示已看完");
-    a.hints.push(hint);
+    a.hints.push({
+      ...(typeof hint === "string" ? { text: hint } : hint),
+      received: now,
+    });
     a.assisted = true;
     a.help++;
   } else {

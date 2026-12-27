@@ -80,3 +80,30 @@ article,.notepad{padding:6px 12px}.questionRow button{font-size:13px}.tools{gap:
 .submit .plain{font-size:12px;padding:2px;gap:0}.submit .primary{padding:10px}.submit input{font-size:16px;padding:7px;min-width:85px}.submit{gap:6px;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
 button{padding:7px 10px}.plan .row{flex-wrap:wrap}.answers button{padding:7px}.crumb .sequence{font-size:12px;padding:1px}.crumb>span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 }
+.crumb small{white-space:nowrap;flex-shrink:0;gap:6px}
+.crumb small svg{width:17px}
+.equation{font-size:18px;overflow-x:auto;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:0 12px;margin:12px 0 20px}
+.crumb>.right+button{margin-left:4px}
+@media(max-width:700px){
+ .courseName{display:none}.crumb .right{margin-left:auto}
+ .crumb .sequence{padding:2px;min-width:54px}
+ .crumb>span{font-size:12px}.crumb .right svg{display:none}
+ .submit strong{max-width:100%;overflow-wrap:anywhere}
+}
+.extraTools,.zoomTools{display:flex;align-items:center;gap:3px}
+.extraTools{white-space:nowrap}
+.tools.compact{flex-wrap:wrap;gap:5px;overflow:visible}
+.tools.compact .moreTools{margin-left:auto}
+.tools.compact .extraTools{flex-basis:100%;order:3;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:6px}
+.tools button[aria-expanded=true]{background:var(--tint)}
+.tools button,.extraTools button{min-height:39px;min-width:39px}
+.zoomTools{white-space:nowrap;margin-left:auto;font-size:14px}
+@media(max-width:700px){
+ .tools.compact{gap:0;justify-content:space-between}
+ .tools.compact .moreTools{margin-left:0}
+ .tools.compact button{min-width:35px;min-height:40px}
+ .tools.compact .extraTools{gap:1px;justify-content:space-between}
+ .tools.compact select{font-size:16px}
+ .extraTools label{font-size:12px}
+ .zoomTools{margin:auto}
+}
