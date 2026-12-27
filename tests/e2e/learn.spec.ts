@@ -126,8 +126,7 @@ test("离线展开旧稿后迟到五分钟，原分保留且到期只恢复一�
   await p.getByPlaceholder("填写整数或分数").fill("1/2");
   await click(p, "提交本题");
   await expect(p.getByRole("heading", { name: "答对了" })).toBeVisible();
-  await click(p, "返回");
-  await expect(p.getByText("暂无到期复测")).toBeVisible();
+  await expect(button(p, "查看复习时间")).toHaveCount(0);
   await clock(p, monday + day + 300000);
   const receipt = phone.waitForResponse(
     (r) => r.url().endsWith("/api/study") && r.request().postDataJSON().action.type === "late",
@@ -138,6 +137,10 @@ test("离线展开旧稿后迟到五分钟，原分保留且到期只恢复一�
   const { overview } = await response.json();
   expect(Object.values(overview.due)).toEqual([monday + 2 * day + 300000]);
   expect(overview.history.at(-1)).toMatchObject({ correct: true, uncertain: true });
+  await p.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(p.getByText("独立性待核实，复测已保留。")).toBeVisible();
+  await expect(p.getByRole("heading", { name: "答对了" })).toBeVisible();
+  await expect(button(p, "查看复习时间")).toBeVisible();
   await click(p, "进展");
   await expect(p.getByText("独立性待核实")).toBeVisible();
   await clock(p, monday + day * 2 + 299999);
@@ -382,4 +385,33 @@ test("提前练习、复测续写与转普通练习时保留两份稿，查看�
   await click(p, "复习");
   await expect(button(p, "开始复测")).toBeVisible();
   await other.close();
+});
+
+test("后台检查第 1 题的回复迟到，不关闭新打开的第 2 题", async ({ page: p }) => {
+  await login(p);
+  await click(p, "开始练习");
+  await expect(p.locator(".questionRow")).toContainText("第 1 题");
+  let resume!: () => void, fetched!: () => void;
+  const wait = new Promise<void>((r) => (resume = r));
+  const started = new Promise<void>((r) => (fetched = r));
+  await p.route(
+    "**/api/today",
+    async (route) => {
+      const response = await route.fetch();
+      fetched();
+      await wait;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  await p.evaluate(() => window.dispatchEvent(new Event("online")));
+  await started;
+  await click(p, "下一题");
+  await expect(p.locator(".questionRow")).toContainText("第 2 题");
+  const late = p.waitForResponse("**/api/today");
+  resume();
+  await late;
+  await click(p, "C 4");
+  await click(p, "提交本题");
+  await expect(p.getByRole("heading", { name: "答对了" })).toBeVisible();
 });

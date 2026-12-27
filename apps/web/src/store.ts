@@ -349,10 +349,12 @@ export const useStudy = defineStore("study", () => {
     closeSheet(next);
     notice.value = "";
     window.scrollTo(0, 0);
+    const last = overview.value;
     try {
-      display(await api("today"));
+      const v = await api("today");
+      if (page.value === next && last === overview.value && !sheet.value) display(v);
     } catch (e) {
-      error(e);
+      if (page.value === next && last === overview.value) error(e);
     }
   }
   async function back() {
@@ -493,6 +495,7 @@ export const useStudy = defineStore("study", () => {
     }
     refreshing = true;
     let verified = false;
+    let reading: Sheet | undefined;
     const before = epoch;
     try {
       if (localStorage.getItem("signed-out") || (await api("session")).user !== user.value) {
@@ -501,18 +504,28 @@ export const useStudy = defineStore("study", () => {
       }
       verified = true;
       if (!(await flush()) || before !== epoch) return;
+      const last = overview.value;
       const v: View = await api("today");
-      if (busy.value || queue.size) return;
+      // 等待概览时可能已经切题或保存，旧概览不能替换新页面。
+      if (last !== overview.value || busy.value || queue.size) return;
       display(v);
       const x = sheet.value;
-      if (!x || x.attempt?.finished || x.attempt?.parked) return;
+      if (!x || x.attempt?.parked) return;
       const a = v.overview.history.find((a) => a.id === x.id);
+      if (x.attempt?.finished) {
+        // 只接收资格修订，原稿和订正不在后台重新打开。
+        x.attempt.uncertain = a?.uncertain;
+        x.attempt.seenBeforeSubmission = a?.seenBeforeSubmission;
+        x.attempt.selfMistake = a?.selfMistake;
+        return;
+      }
       const current = a ?? v.overview.pages.find((p) => p.id === x.id);
       if (!current || a?.finished || a?.parked) {
         closeSheet(x.book ? "资料库" : "进展");
         return;
       }
       if (!canRefreshDraft() || (current.revision === x.revision && a?.help === x.attempt?.help)) return;
+      reading = x;
       const fresh = x.source
         ? await api("study", {
             op: uid(),
@@ -525,6 +538,7 @@ export const useStudy = defineStore("study", () => {
         display(fresh);
       }
     } catch (e) {
+      if (reading && sheet.value !== reading) return;
       if ((e as ApiError).status === 409) closeSheet("进展");
       else error(e);
     } finally {
