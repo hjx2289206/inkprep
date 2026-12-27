@@ -22,6 +22,7 @@ export const useStudy = defineStore("study", () => {
     switching = ref(false),
     verifying = ref(false);
   const pendingSubmit = ref("");
+  const penOnly = ref(false);
   const item = computed(() =>
     overview.value?.items.find((q) => q.id === sheet.value?.attempt?.item),
   );
@@ -89,6 +90,7 @@ export const useStudy = defineStore("study", () => {
     notice.value = "";
     auth.value = "登录";
     pendingSubmit.value = "";
+    penOnly.value = false;
     switching.value = false;
     busy.value = false;
     verifying.value = false;
@@ -560,6 +562,7 @@ export const useStudy = defineStore("study", () => {
     stage,
     reveal,
     pendingSubmit,
+    penOnly,
     page,
     sheet,
     overview,

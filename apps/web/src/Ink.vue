@@ -12,7 +12,7 @@ const emit=defineEmits<{change:[paper:Paper];diagnose:[]}>()
 const s=useStudy()
 const paper=computed(()=>props.paper),tools=[PenLine,Highlighter,Eraser,Lasso,Hand],names=['笔','荧光笔','橡皮擦','圈选','移动']
 const inspect=computed(()=>props.locked&&props.diagnostic)
-const tool=ref(inspect.value?3:0),color=ref('#272525'),width=ref(2.8),onlyPen=ref(false)
+const tool=ref(inspect.value?3:0),color=ref('#272525'),width=ref(2.8)
 const svg=ref<SVGSVGElement>(),frame=ref<HTMLElement>(),w=ref(720),h=ref(600)
 const colors=['#272525','#5955bd','#a47a48']
 const expanded=ref(false)
@@ -57,7 +57,7 @@ function at(e:PointerEvent):Point{
  const box=svg.value!.getBoundingClientRect()
  return [(e.clientX-box.left)/ratio.value+view.value[0],(e.clientY-box.top)/ratio.value+view.value[1]]
 }
-let pointer=-1,pan=false,last:Point=[0,0]
+let pointer=-1,pan=false,last:Point=[0,0],input=''
 const touches=new Map<number,Point>()
 function pinch(){
  const [a,b]=[...touches.values()]
@@ -65,17 +65,23 @@ function pinch(){
  return {x:(a[0]+b[0])/2-box.left,y:(a[1]+b[1])/2-box.top,length:Math.hypot(a[0]-b[0],a[1]-b[1])}
 }
 function down(e:PointerEvent){
- if(!props.infinite&&tool.value===4)return
- if(e.button!==0||e.pointerType==='touch'&&pointer!==-1&&line.value&&onlyPen.value)return
- if(e.pointerType==='pen')onlyPen.value=true
+ if(e.button!==0||(!props.infinite&&read.value&&!inspect.value))return
+ // 笔尖落下时，舍弃手掌先触纸留下的临时点。笔未抬起前忽略其他触点。
+ if(e.pointerType==='pen'){
+   s.penOnly=true
+   if(input==='touch'){
+     line.value=undefined;current.value=undefined;loop.value=[]
+     touches.clear();pointer=-1
+   }
+ }else if(pointer!==-1&&input==='pen')return
  if(e.pointerType==='touch'&&props.infinite){
  touches.set(e.pointerId,[e.clientX,e.clientY])
  svg.value!.setPointerCapture(e.pointerId)
  if(touches.size>1){line.value=undefined;current.value=undefined;loop.value=[];pointer=-1;return}
  }
  if(pointer!==-1)return
- pan=props.infinite&&(tool.value===4||read.value||e.pointerType==='touch'&&onlyPen.value)
- if(!pan&&((read.value&&!inspect.value)||e.pointerType==='touch'&&onlyPen.value))return
+ input=e.pointerType
+ pan=tool.value===4||!!(props.infinite&&read.value)||input==='touch'&&s.penOnly
  svg.value!.setPointerCapture(e.pointerId)
  pointer=e.pointerId;last=[e.clientX,e.clientY]
  if(pan)return
@@ -97,7 +103,10 @@ function move(e:PointerEvent){
  if(e.pointerId!==pointer)return
  if(touches.has(pointer))touches.set(pointer,[e.clientX,e.clientY])
  if(pan){
- origin.value=[origin.value[0]-(e.clientX-last[0])/ratio.value,origin.value[1]-(e.clientY-last[1])/ratio.value];last=[e.clientX,e.clientY];return
+ const dx=last[0]-e.clientX,dy=last[1]-e.clientY
+ if(props.infinite)origin.value=[origin.value[0]+dx/ratio.value,origin.value[1]+dy/ratio.value]
+ else (frame.value!.closest('.full')??window).scrollBy(0,dy)
+ last=[e.clientX,e.clientY];return
  }
  const draft=current.value!
  const events=e.getCoalescedEvents?.()||[]
@@ -232,7 +241,7 @@ watch(()=>paper.value.selection.join(),()=>{converting.value=false;excerpt.value
 <select v-model.number="width" aria-label="粗细"><option :value="1.6">细</option><option :value="2.8">中</option><option :value="5">粗</option></select>
 <button aria-label="插入文字" @click="add('text');expanded=false"><Type/></button><button aria-label="插入公式" @click="add('latex');expanded=false"><Sigma/></button>
 <button aria-label="清空" @click="change({...blank(paper.height),auto:paper.auto,generation:paper.generation+1})"><Trash2/></button>
-<label><input type="checkbox" v-model="onlyPen">仅用笔</label></div>
+<label><input type="checkbox" v-model="s.penOnly">仅用笔</label></div>
 </template>
 <div class="zoomTools" v-if="infinite"><button aria-label="缩小" @click="scale(.8)"><Minus/></button>{{Math.round(zoom*100)}}%<button aria-label="放大" @click="scale(1.25)"><Plus/></button><button aria-label="显示全部" title="显示全部" @click="fit"><Maximize/></button><button aria-label="回到原点" @click="zoom=1;origin=[0,0]"><LocateFixed/></button></div>
 </div>
@@ -251,7 +260,7 @@ watch(()=>paper.value.selection.join(),()=>{converting.value=false;excerpt.value
 </div>
 <div class="paper" ref="frame" :class="{infinite,fixed}" :style="{height:infinite?'max(440px, 68dvh)':shown.height*ratio+'px'}">
 <slot :scale="ratio"/>
-<svg class="surface" :aria-label="label" ref="svg" :viewBox="view.join(' ')" :style="{touchAction:infinite||inspect||!read&&!onlyPen&&tool!==4?'none':'pan-y'}" @pointerdown="down" @pointermove="move" @pointerup="end" @pointercancel="end">
+<svg class="surface" :aria-label="label" ref="svg" :viewBox="view.join(' ')" :style="{touchAction:infinite||inspect||!read?'none':'pan-y',cursor:tool===4||infinite&&read?'grab':undefined}" @pointerdown="down" @pointermove="move" @pointerup="end" @pointercancel="end">
 <g fill="none" stroke-linejoin="round" stroke-linecap="round">
 <path v-for="l in shown.strokes" :key="l.id" v-memo="[l,shown.selection.includes(l.id)]" :d="draw(l)" :stroke="shown.selection.includes(l.id)?'#7663ed':l.color" :stroke-opacity="l.width===16?.42:1" :stroke-width="l.width"/>
 <path v-if="line" :d="draw(line)" :stroke="line.color" :stroke-width="line.width" :opacity="line.width===16?.42:1"/>

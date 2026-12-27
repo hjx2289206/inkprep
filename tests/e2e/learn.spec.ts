@@ -657,3 +657,52 @@ test('异端清空会结束旧撤销链，正在写的一笔仍按原版本另�
  await expect(button(p,'撤销')).toBeDisabled()
  await other.close()
 })
+test('触控笔优先于手掌，画圆扩展旋转后保持比例，移动工具滚纸',async({page:p})=>{
+ await p.setViewportSize({width:820,height:1180})
+ await login(p);await click(p,'开始练习')
+ const svg=p.locator('svg[aria-label=草稿纸]')
+ await svg.scrollIntoViewIfNeeded()
+ const {x,y}= (await svg.boundingBox())!
+ const input=await p.context().newCDPSession(p)
+ const finger=(type:'touchStart'|'touchMove'|'touchEnd',dy=0)=>input.send('Input.dispatchTouchEvent',{
+  type,touchPoints:type==='touchEnd'?[]:[{x:x+300,y:y+340+dy,id:2}]
+ })
+ const pen=(type:'mousePressed'|'mouseMoved'|'mouseReleased',t:number)=>input.send('Input.dispatchMouseEvent',{
+  type,pointerType:'pen',button:'left',buttons:type==='mouseReleased'?0:1,force:.45,
+  x:x+195+65*Math.cos(t),y:y+202+65*Math.sin(t)
+ })
+ await finger('touchStart')
+ await pen('mousePressed',0)
+ for(let i=1;i<=32;i++){
+  if(i===4)await finger('touchMove',23)
+  if(i===8)await finger('touchEnd')
+  await pen('mouseMoved',2*Math.PI*i/32)
+ }
+ await pen('mouseReleased',0)
+ const circle=svg.locator('path')
+ await expect(circle).toHaveCount(1)
+ const d=await circle.getAttribute('d')
+ const diameter=await circle.evaluate(node=>{
+  const path=node as SVGPathElement,box=path.getBBox(),m=path.getScreenCTM()!
+  return [box.width*m.a,box.height*m.d]
+ })
+ for(const size of diameter)expect(size).toBeCloseTo(130,0)
+ await finger('touchStart');await finger('touchEnd')
+ await expect(circle).toHaveCount(1)
+ await click(p,'增加空白');await click(p,'增加空白')
+ await expect(svg).toHaveAttribute('viewBox','0 0 720 1200')
+ await p.setViewportSize({width:1180,height:820})
+ await expect(circle).toHaveAttribute('d',d!)
+ await expect.poll(async()=>{const box=(await circle.boundingBox())!;return box.width/box.height}).toBeCloseTo(1,3)
+ await click(p,'移动')
+ await svg.evaluate(el=>el.scrollIntoView({block:'start'}))
+ const before=await p.evaluate(()=>scrollY)
+ const b=(await svg.boundingBox())!
+ await p.mouse.move(b.x+180,350);await p.mouse.down()
+ await p.mouse.move(b.x+180,200,{steps:4});await p.mouse.up()
+ expect(await p.evaluate(()=>scrollY)).toBeGreaterThan(before+140)
+ await click(p,'题面批注')
+ await expect(p.getByLabel('仅用笔').first()).toBeChecked()
+ await click(p,'返回');await click(p,'继续练习')
+ await expect(circle).toHaveAttribute('d',d!)
+})
