@@ -22,6 +22,7 @@ const draft=computed(()=>{
  const submitted=x.value.snapshot!
  return {...submitted,main:{...submitted.main,selection:inspection.value}}
 })
+const edition=computed(()=>[s.editions[x.value.id]??0,!!a.value?.finished,copy.value,frozen.value].join('/'))
 const readonly=computed(()=>frozen.value||copy.value>=0||a.value?.parked)
 const excerpts=computed(()=>o.value.pages.filter(p=>p.source?.attempt===x.value.id))
 const previous=computed(()=>o.value.history.findLast(r=>r.item===q.value?.id&&r.id!==a.value?.id&&(r.finished||r.parked)&&r.round<(a.value?.round??0)))
@@ -78,11 +79,11 @@ async function resume(){
 <button class="plain right" aria-label="收藏" @click="s.run({type:'flag',item:q.id,flag:'收藏'})"><Bookmark :fill="flags.includes('收藏')?'currentColor':'none'"/></button>
 <button class="plain" @click="annotate=!annotate">{{annotate?'收起工具':'题面批注'}}</button>
 <button v-if="!panel&&!a.parked" class="purple" @click="a.finished?explain():panel=true"><Sparkles/>辅导</button></div>
-<Ink area="annotation" :paper="draft.annotation" fixed :locked="!annotate||readonly" label="题面" @change="update('annotation',$event)" v-slot="{scale}">
+<Ink :key="edition" area="annotation" :paper="draft.annotation" fixed :locked="!annotate||readonly" label="题面" @change="update('annotation',$event)" v-slot="{scale}">
 <div class="prompt" :style="{transform:'scale('+scale+')'}"><h2>{{q.title}}</h2><div v-html="math(q.formula)"/></div></Ink>
 <div v-if="q.kind==='choice'" class="row wrap answers"><button v-for="(option,i) in q.options" :disabled="!!a.finished||readonly" :class="{selected:draft.answer==='ABCD'[i]}" @click="draft.answer='ABCD'[i];s.changed()">{{'ABCD'[i]}}　{{option}}</button></div>
 <div v-if="q.kind==='written'" class="row wrap answers"><button @click="layer='main'" :class="{selected:layer==='main'}">作答区</button><button @click="layer='scratch'" :class="{selected:layer==='scratch'}">草稿区</button><small>交卷时只核对作答区</small></div>
-<Ink :area="layer" :key="layer+copy+frozen" :paper="draft[layer]" :label="q.kind==='written'&&layer==='main'?'解答':'草稿纸'" :diagnostic="q.kind==='written'&&layer==='main'&&!review && copy < 0 && !a.parked" :locked="readonly" @change="update(layer,$event)" @diagnose="diagnose=true;panel=true"/>
+<Ink :area="layer" :key="layer+edition" :paper="draft[layer]" :label="q.kind==='written'&&layer==='main'?'解答':'草稿纸'" :diagnostic="q.kind==='written'&&layer==='main'&&!review && copy < 0 && !a.parked" :locked="readonly" @change="update(layer,$event)" @diagnose="diagnose=true;panel=true"/>
 <div class="submit row wrap">
 <button class="plain" :disabled="!idx" @click="s.open(list[idx-1].id)"><ChevronLeft/>上一题</button>
 <template v-if="!a.finished&&!readonly">
@@ -122,5 +123,5 @@ async function resume(){
 <small class="foot" v-else-if="!o.provider||!o.ai">AI 导师暂未开启</small>
 </template></aside>
 </div>
-<Notebook v-else :key="copy" :paper="draft.main" :locked="!!readonly"/>
+<Notebook v-else :key="edition" :paper="draft.main" :locked="!!readonly"/>
 </section></template>

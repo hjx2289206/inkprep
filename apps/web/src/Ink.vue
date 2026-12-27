@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,onMounted,onUnmounted,ref,watch,nextTick} from 'vue'
+import {computed,onMounted,onUnmounted,ref,watch,watchEffect,nextTick} from 'vue'
 import {Undo2,Redo2,PenLine,Highlighter,Eraser,Lasso,Hand,Trash2,Plus,Minus,GripHorizontal,Type,Sigma,ScanText,Maximize,Check,X,LocateFixed,Ellipsis} from 'lucide-vue-next'
 import {blank,type Paper,type Point,type Stroke,type Block} from '@inkprep/contracts'
 import {uid,clone,useStudy} from './store'
@@ -152,6 +152,9 @@ function beginResize(e:PointerEvent){
 }
 function drop(){if(current.value){change(current.value);current.value=undefined}}
 const editing=ref<Block>()
+watchEffect((cleanup)=>{
+ if(current.value||editing.value)cleanup(s.holdDraft())
+},{flush:'sync'})
 const invalid=computed(()=>editing.value?.kind==='latex'&&!!editing.value.value.trim()&&!validFormula(editing.value.value))
 function add(kind:Block['kind'],value=''){
  const [x,y,a,b]=view.value

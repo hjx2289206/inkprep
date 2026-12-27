@@ -26,6 +26,20 @@ export const useStudy = defineStore("study", () => {
     overview.value?.items.find((q) => q.id === sheet.value?.attempt?.item),
   );
   const neighbors = ref<Record<string, Sheet>>({});
+  // 远端替换原稿时重建画布的撤销记录。本机自动保存不打断连续书写。
+  const editions = ref<Record<string, number>>({});
+  const edits = new Set<symbol>();
+  function holdDraft() {
+    const key = Symbol();
+    edits.add(key);
+    return () => edits.delete(key);
+  }
+  function canRefreshDraft() {
+    return !busy.value && !queue.size && !edits.size && !pendingSubmit.value;
+  }
+  function replaceDraft(id: string) {
+    editions.value[id] = (editions.value[id] ?? 0) + 1;
+  }
   const channel = new BroadcastChannel("inkprep.session");
   const drafts = useDrafts(),
     { queue } = drafts;
@@ -63,6 +77,8 @@ export const useStudy = defineStore("study", () => {
     clearTimeout(timer);
     flight = undefined;
     progress = "";
+    editions.value = {};
+    edits.clear();
     drafts.reset();
     neighbors.value = {};
     user.value = "";
@@ -132,17 +148,18 @@ export const useStudy = defineStore("study", () => {
     if (v.overview.user !== user.value) return;
     overview.value = v.overview;
     const a = sheet.value?.attempt;
+    const item = a?.item ?? sheet.value?.source?.item;
     if (
-      a &&
+      item &&
       v.overview.history.some(
         (x) =>
-          x.item === a.item &&
-          x.id !== a.id &&
+          x.item === item &&
+          x.id !== a?.id &&
           x.mode === "review" &&
           !x.finished,
       )
     )
-      closeSheet("复习");
+      closeSheet(sheet.value?.source ? "资料库" : "复习");
     if (v.sheet && neighbors.value[v.sheet.id])
       neighbors.value[v.sheet.id] = v.sheet;
     if (v.sheet && (select || sheet.value?.id === v.sheet.id)) {
@@ -154,6 +171,7 @@ export const useStudy = defineStore("study", () => {
       }
     }
     if (v.conflict) {
+      if (v.sheet) replaceDraft(v.sheet.id);
       if (!v.sheet) {
         closeSheet("进展");
         notice.value = "本轮已变更，迟到的修改可从学习记录查看。";
@@ -207,10 +225,14 @@ export const useStudy = defineStore("study", () => {
         resource = "id" in action ? action.id : "";
         const v: View = await api("study", record);
         if (before !== epoch) return false;
+        if (v.conflict && v.sheet && edits.size) return false;
         const latest = queue.get(key);
         if (latest !== record) {
           // 保存过程中又写了一笔。沿用刚确认的版本，但保留最新本机内容。
-          if (latest?.action.type === "save" && v.sheet && !v.conflict) {
+          if (
+            action.type === "save" && latest?.action.type === "save" &&
+            v.sheet && !v.conflict && v.sheet.revision === action.revision + 1
+          ) {
             const revision = v.sheet.revision;
             drafts.put(key, {
               ...latest,
@@ -223,6 +245,8 @@ export const useStudy = defineStore("study", () => {
           continue;
         }
         drafts.put(key);
+        if (action.type === "save" && v.sheet && !v.conflict &&
+            v.sheet.revision !== action.revision + 1) replaceDraft(v.sheet.id);
         display(v);
         if (v.conflict) return false;
       }
@@ -463,7 +487,7 @@ export const useStudy = defineStore("study", () => {
         closeSheet(x.book ? "资料库" : "进展");
         return;
       }
-      if (current.revision === x.revision && a?.help === x.attempt?.help)
+      if (!canRefreshDraft() || (current.revision === x.revision && a?.help === x.attempt?.help))
         return;
       const fresh = x.source
         ? await api("study", {
@@ -472,7 +496,10 @@ export const useStudy = defineStore("study", () => {
             action: { type: "note", id: x.id },
           })
         : await api("today?id=" + x.id);
-      if (!queue.size && !busy.value && sheet.value === x) display(fresh);
+      if (canRefreshDraft() && sheet.value === x) {
+        if (fresh.sheet?.revision !== x.revision) replaceDraft(x.id);
+        display(fresh);
+      }
     } catch (e) {
       if ((e as ApiError).status === 409) closeSheet("进展");
       else error(e);
@@ -526,6 +553,10 @@ export const useStudy = defineStore("study", () => {
   });
   return {
     neighbors,
+    holdDraft,
+    canRefreshDraft,
+    replaceDraft,
+    editions,
     stage,
     reveal,
     pendingSubmit,

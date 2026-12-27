@@ -18,14 +18,21 @@ const sheet = computed(() =>
   available.value ? s.neighbors[available.value] : undefined,
 );
 watch(
-  available,
-  async (id) => {
-    if (!id || s.neighbors[id]) return;
+  () => attempt.value,
+  async (a) => {
+    const id = available.value;
+    if (!id) return;
+    const previous = s.neighbors[id];
+    if (previous && (previous.revision === a?.revision || !s.canRefreshDraft())) return;
     const root = s.sheet?.id;
     try {
       const view = await s.api("today?id=" + id);
-      if (root === s.sheet?.id && available.value === id && !s.neighbors[id])
-        s.neighbors[id] = view.sheet;
+      if (root !== s.sheet?.id || available.value !== id || s.neighbors[id] !== previous) return;
+      if (previous) {
+        if (!s.canRefreshDraft()) return;
+        s.replaceDraft(id);
+      }
+      s.neighbors[id] = view.sheet;
     } catch (e) {
       s.error(e);
     }
@@ -72,7 +79,7 @@ function update(area: "main" | "annotation", paper: Paper) {
         {{ attempt?.finished ? "新建练习稿" : "在这里写" }}
       </button>
     </div>
-    <template v-if="sheet">
+    <template v-if="sheet" :key="sheet.id + (s.editions[sheet.id] ?? 0)">
       <Ink
         fixed
         related

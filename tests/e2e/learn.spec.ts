@@ -2,8 +2,10 @@ import {test,expect,type Page} from '@playwright/test'
 import {randomUUID} from 'node:crypto'
 const button=(p:Page,name:string)=>p.getByRole('button',{name,exact:true}).first()
 async function click(p:Page,name:string){
- if(['清空','插入公式','插入文字'].includes(name)&&!await button(p,name).isVisible())
-  await button(p,'更多工具').click()
+ if(['清空','插入公式','插入文字'].includes(name)){
+  await p.locator('.tools').first().waitFor()
+  if(!await button(p,name).isVisible())await button(p,'更多工具').click()
+ }
  await button(p,name).click()
 }
 const monday=Date.parse('2026-12-21T20:00:00+08:00')
@@ -610,5 +612,48 @@ test('先建空本、加页和摘录，清空原题保留副本，独立复测�
  await click(other,'返回')
  await other.getByText('我的演算',{exact:false}).click()
  await expect(other.locator('.surface path')).toHaveAttribute('d',original!)
+ await other.close()
+})
+test('异端清空会结束旧撤销链，正在写的一笔仍按原版本另存',async({page:p,browser})=>{
+ const email=await login(p)
+ await click(p,'开始练习')
+ await write(p)
+ await expect(p.getByText('已保存')).toBeVisible()
+ await expect(button(p,'撤销')).toBeEnabled()
+ const other=await browser.newPage({baseURL:'http://127.0.0.1:3428'})
+ await login(other,email,false)
+ await click(other,'继续练习')
+ async function clearAndSync(){
+  await click(other,'清空')
+  await expect(other.getByText('已保存')).toBeVisible()
+  const tick=p.waitForResponse('**/api/today')
+  await p.evaluate(()=>window.dispatchEvent(new Event('online')))
+  await tick
+ }
+ await clearAndSync()
+ await expect(p.locator('.surface path')).toHaveCount(0)
+ await expect(button(p,'撤销')).toBeDisabled()
+ const ink=p.locator('svg[aria-label=草稿纸]')
+ await ink.scrollIntoViewIfNeeded()
+ const {x,y}=(await ink.boundingBox())!
+ await p.mouse.move(x+75,y+130)
+ await p.mouse.down()
+ await p.mouse.move(x+110,y+180,{steps:4})
+ await expect(ink.locator("path")).toHaveCount(1)
+ await clearAndSync()
+ await p.mouse.move(x+160,y+130,{steps:4})
+ await p.mouse.up()
+ await expect(button(p,'冲突副本 1')).toBeVisible()
+ await expect(button(p,'撤销')).toBeDisabled()
+ await expect(ink.locator('path')).toHaveCount(0)
+ await click(p,'冲突副本 1')
+ await expect(ink.locator('path')).toHaveCount(1)
+ await expect(ink.locator('path')).toHaveAttribute('d', /L.*L.*L.*L.*L.*L/)
+ await click(p,'当前稿')
+ await write(p)
+ await p.getByPlaceholder('填写整数或分数').fill('1/2')
+ await click(p,'提交本题')
+ await expect(p.getByText('交卷原稿')).toBeVisible()
+ await expect(button(p,'撤销')).toBeDisabled()
  await other.close()
 })
