@@ -1,0 +1,272 @@
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID as id } from "node:crypto";
+import { app } from "../../apps/server/src/app";
+import { connect } from "../../apps/server/src/db";
+import {
+  empty,
+  type Action,
+  type Permission,
+  type View,
+  type Stroke,
+} from "../../packages/contracts/src";
+
+const sql = connect("inkprep_test");
+const batch = id();
+const messages: string[][] = [],
+  ink: Stroke[][] = [];
+let next = async () => "OK";
+const engines = {
+  tutor: {
+    batch,
+    limit: 20,
+    label: "测试导师",
+    run: async (i: string, q: string) => {
+      messages.push([i, q]);
+      return next();
+    },
+  },
+  ink: {
+    batch: id(),
+    limit: 10,
+    label: "测试转写",
+    run: async (strokes: Stroke[]) => {
+      ink.push(strokes);
+      return next();
+    },
+  },
+};
+let api = await app(sql, Date.now, engines);
+after(async () => {
+  await api.close();
+  await sql.end();
+});
+
+async function client() {
+  const r = await api.inject({
+    method: "POST",
+    url: "/api/sessions",
+    headers: { "x-inkprep": "1" },
+    payload: {
+      register: true,
+      email: id() + "@example.test",
+      zone: "Asia/Shanghai",
+      password: id(),
+    },
+  });
+  const headers = {
+    "x-inkprep": "1",
+    "x-user": r.json().user,
+    cookie: r.headers["set-cookie"]!.toString().split(";")[0],
+  };
+  async function request(path: string, body?: object, status = 200) {
+    const res = await api.inject({
+      method: body ? "POST" : "DELETE",
+      url: "/api/" + path,
+      headers,
+      payload: body,
+    });
+    assert.equal(res.statusCode, status, res.body);
+    return res.json();
+  }
+  const study = (action: Action): Promise<View> =>
+    request("study", { action, op: id() });
+  const page = id(),
+    sheet = (await study({ type: "open", item: "sine.v1", mode: "practice" }))
+      .sheet!;
+  const draft = empty(),
+    source = [id()];
+  draft.main.strokes = [source[0], id()].map((k) => ({
+    id: k,
+    color: "#222222",
+    width: 2,
+    points: [[2, 3]],
+  }));
+  draft.main.selection = source;
+  await study({ type: "save", id: sheet.id, revision: 0, draft });
+  const base = { page, id: sheet.id };
+  const grant = async (p: Partial<Permission> = {}, status = 200) =>
+    (
+      await request(
+        "grants",
+        {
+          ...base,
+          purpose: "latex",
+          content: "strokes",
+          scope: "once",
+          provider: engines.ink.label,
+          ...p,
+        },
+        status,
+      )
+    ).grant;
+  const send = (key: string, overrides: object = {}, status = 200) =>
+    request(
+      "model",
+      {
+        ...base,
+        op: id(),
+        grant: key,
+        revision: 1,
+        source,
+        area: "main",
+        purpose: "latex",
+        provider: engines.ink.label,
+        ...overrides,
+      },
+      status,
+    );
+  return {
+    request,
+    study,
+    grant,
+    send,
+    draft,
+    base,
+    source,
+    user: headers["x-user"],
+  };
+}
+test("转换只使用当前选区，单次与同页许可分开，换页、换模型、改用途与撤回均阻止调用", async () => {
+  const { grant, send, request, draft } = await client();
+  const once = await grant();
+  await send(once);
+  assert.equal(ink.length, 1);
+  assert.deepEqual(ink[0], draft.main.strokes.slice(0, 1));
+  await send(once, {}, 403);
+  const key = await grant({ scope: "page" });
+  await send(key);
+  await send(key);
+  await send(key, { provider: "其他" }, 403);
+  await send(key, { page: id() }, 403);
+  await send(key, { purpose: "text" }, 403);
+  await send(key, { source: draft.main.strokes.map((l) => l.id) }, 403);
+  await grant({ purpose: "transcribe", scope: "page" }, 403);
+  await request("grants/" + key);
+  await send(key, {}, 403);
+  assert.equal(ink.length, 3);
+});
+test("只有确认的文字可以进入诊断，模型回复不能直接解锁参考答案", async () => {
+  const { grant, request, base, source, study, draft } = await client();
+  const key = await grant({
+    purpose: "diagnose",
+    scope: "attempt",
+    content: "confirmedText",
+    provider: engines.tutor.label,
+  });
+  const input = {
+    ...base,
+    purpose: "diagnose",
+    grant: key,
+    source,
+    provider: engines.tutor.label,
+    revision: 1,
+    detail: false,
+    confirmed: true,
+    transcript: "sin(3x)/(3x) → 1",
+  };
+  await request("model", { ...input, op: id(), points: [[1, 1]] }, 422);
+  await request("model", { ...input, op: id(), confirmed: false }, 422);
+  next = async () => "绕过检查直接给出解答";
+  const answer = await request("model", { ...input, op: id() });
+  assert.equal(answer.text, "UNKNOWN");
+  next = async () => "OK";
+  await request("model", { ...input, op: id() });
+  assert.equal(messages.length, 2);
+  assert.equal(messages[1][1], input.transcript);
+  assert.ok(!JSON.stringify(messages).includes(source[0]));
+  const result = await study({
+    type: "submit",
+    id: base.id,
+    draft,
+    revision: 1,
+    help: 1,
+    skip: false,
+  });
+  assert.equal(result.sheet?.attempt?.checked, true);
+  assert.equal(result.sheet?.attempt?.correct, null);
+  assert.equal(result.overview.due["sine.v1"], undefined);
+  await request("model", { ...input, revision: 2, op: id() }, 403);
+});
+test("撤销中的回复丢弃，重启和超时均不再发起同一请求", async () => {
+  const { grant, request, send, user } = await client();
+  const key = await grant({ scope: "page" });
+  let start!: () => void, resolve!: (text: string) => void;
+  const started = new Promise<void>((r) => {
+      start = r;
+    }),
+    finish = new Promise<string>((r) => {
+      resolve = r;
+    });
+  next = () => {
+    start();
+    return finish;
+  };
+  const pending = send(key, {}, 403);
+  await started;
+  await request("grants/" + key);
+  resolve("late");
+  await pending;
+  const retry = await grant({ scope: "page" }),
+    op = id();
+  next = async () => {
+    throw new Error("timeout");
+  };
+  await send(retry, { op }, 503);
+  const count = ink.length;
+  await api.close();
+  api = await app(sql, Date.now, engines);
+  await send(retry, { op }, 409);
+  const [row] =
+    await sql`select state from model_calls where owner=${user} and op=${op}`;
+  assert.equal(row.state, "unknown");
+  assert.equal(ink.length, count);
+  next = async () => "OK";
+});
+test("文字导师按交卷与账号权限裁决，停用、锁定、改稿后不展示旧结果", async () => {
+  const { grant, base, request, study, draft, user } = await client();
+  const consent = {
+    purpose: "tutor",
+    content: "question",
+    scope: "once",
+    provider: engines.tutor.label,
+  } as const;
+  await grant(consent, 403);
+  await study({
+    type: "submit",
+    id: base.id,
+    revision: 1,
+    draft,
+    help: 0,
+    skip: false,
+  });
+  const prompt = {
+    ...base,
+    revision: 2,
+    provider: engines.tutor.label,
+    purpose: "tutor",
+    question: "解释一下。",
+  };
+  next = async () => "模型回复";
+  const result = await request("model", {
+    ...prompt,
+    grant: await grant(consent),
+    op: id(),
+  });
+  assert.equal(result.text, "模型回复");
+  const limit = messages.length,
+    token = await grant(consent);
+  await sql`update users set exam_locked=true where id=${user}`;
+  await request("model", { ...prompt, grant: token, op: id() }, 403);
+  await sql`update users set exam_locked=false where id=${user}`;
+  await study({ type: "ai", enabled: false });
+  await study({ type: "ai", enabled: true });
+  await request("model", { ...prompt, grant: token, op: id() }, 403);
+  assert.equal(messages.length, limit);
+  const changed = await grant(consent);
+  next = async () => {
+    await study({ type: "save", id: base.id, revision: 2, draft });
+    return "迟到";
+  };
+  await request("model", { ...prompt, grant: changed, op: id() }, 403);
+});

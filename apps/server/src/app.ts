@@ -7,13 +7,32 @@ import { z } from "zod";
 import { credentials, request } from "@inkprep/contracts";
 import { hash, migrate, repository, type DB } from "./db";
 import { Problem } from "./content";
+import { models, type Engines } from "./models";
 import { initial } from "./study";
 const derive = promisify(scrypt);
 const uuid = z.uuid();
-export async function app(sql: DB, clock = Date.now) {
+export async function app(sql: DB, clock = Date.now, engines: Engines = {}) {
   await migrate(sql);
   const api = Fastify({ bodyLimit: 8388608 });
   const db = repository(sql);
+  const model = models(sql, engines, clock);
+  api.addHook("preSerialization", async (req, res, body) => {
+    const o = (
+      body as {
+        overview?: {
+          email: string;
+          ai: boolean;
+          provider?: string;
+          ocr?: string;
+        };
+      }
+    )?.overview;
+    if (o?.email && o.ai) {
+      o.provider = engines.tutor?.label;
+      o.ocr = engines.ink?.label;
+    }
+    return body;
+  });
   await api.register(cookie);
   await api.register(rateLimit, { global: false });
   api.addHook("onRequest", async (req, res) => {
@@ -34,11 +53,9 @@ export async function app(sql: DB, clock = Date.now) {
         (error as Error).name,
         (error as { code?: string }).code,
       );
-    res
-      .code(status)
-      .send({
-        error: status === 429 ? "操作太快，请稍后再试" : "暂时无法完成，请重试",
-      });
+    res.code(status).send({
+      error: status === 429 ? "操作太快，请稍后再试" : "暂时无法完成，请重试",
+    });
   });
   const token = (req: FastifyRequest) => hash(req.cookies.session ?? "");
   const identity = (req: FastifyRequest) => ({
@@ -71,6 +88,7 @@ export async function app(sql: DB, clock = Date.now) {
     )
       throw new Problem("邮箱或密码不正确", 401);
     const secret = randomBytes(32).toString("hex");
+    await model.revoke({ token: token(req), user: "" });
     await sql`delete from sessions where token=${token(req)}`;
     await sql`insert into sessions values(${hash(secret)},${user},now()+interval '14 days')`;
     res.setCookie("session", secret, {
@@ -84,6 +102,7 @@ export async function app(sql: DB, clock = Date.now) {
     return { user };
   });
   api.delete("/api/sessions/current", async (req, res) => {
+    await model.revoke({ token: token(req), user: "" });
     await sql`delete from sessions where token=${token(req)}`;
     db.forget(guestKey(req) ?? "");
     res.clearCookie("session", { path: "/" });
@@ -103,15 +122,29 @@ export async function app(sql: DB, clock = Date.now) {
       guestKey(req),
     ),
   );
-  api.post("/api/study", (req) =>
-    db.run(
+  api.post("/api/study", async (req) => {
+    const cmd = request.parse(req.body),
+      who = identity(req);
+    const v = await db.run(who, clock(), cmd, undefined, guestKey(req));
+    if (cmd.action.type === "ai" && !cmd.action.enabled) model.stop(who.user);
+    return v;
+  });
+  api.post("/api/model", (req) => model.run(identity(req), req.body));
+  api.post("/api/grants", (req) => model.grant(identity(req), req.body));
+  api.delete("/api/grants/:grant", async (req) => {
+    await model.revoke(
+      identity(req),
+      z.object({ grant: uuid }).parse(req.params).grant,
+    );
+    return { ok: true };
+  });
+  api.get("/api/status/:op", (req) =>
+    db.status(
       identity(req),
       clock(),
-      request.parse(req.body),
-      undefined,
+      z.object({ op: uuid }).parse(req.params).op,
       guestKey(req),
     ),
   );
-  api.get('/api/status/:op',req=>db.status(identity(req),clock(),z.object({op:uuid}).parse(req.params).op,guestKey(req)))
   return api;
 }

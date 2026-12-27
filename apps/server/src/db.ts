@@ -31,7 +31,9 @@ export function connect(name = "inkprep_dev") {
 }
 export type DB = ReturnType<typeof connect>;
 export async function migrate(sql: DB) {
-  await sql`
+  await sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtext('inkprep.schema'))`;
+    await tx`
  create table if not exists users(
  id uuid primary key,email text unique not null,pass text not null,zone text not null,
  space uuid unique not null default gen_random_uuid(), profile jsonb not null,exam_locked boolean not null default false);
@@ -45,9 +47,13 @@ export async function migrate(sql: DB) {
  seq bigint generated always as identity, owner uuid references users on delete cascade,
  op uuid,kind text not null,at_ms bigint not null, fingerprint text not null,outcome jsonb not null,
  primary key(owner,op));
+ create table if not exists model_grants(
+ id uuid primary key,token text not null references sessions(token) on delete cascade,details jsonb not null,used uuid);
+ create index if not exists grants_by_session on model_grants(token);
  create table if not exists model_calls(
  op uuid primary key,owner uuid references users on delete cascade,batch text not null,state text not null,at_ms bigint not null);
  `.simple();
+  });
 }
 export type Identity = { token: string; user: string };
 export async function load(
@@ -155,6 +161,10 @@ export function repository(sql: DB) {
       }
       const before = new Map(s.sheets.map((x) => [x.id, JSON.stringify(x)]));
       const result = apply(s, cmd.action, now);
+      if (cmd.action.type === "ai" && !cmd.action.enabled)
+        await tx`delete from model_grants where token in (select token from sessions where owner=${owner})`;
+      if (cmd.action.type === "submit" && !result.conflict)
+        await tx`delete from model_grants where details->>'id'=${cmd.action.id} and details->>'purpose' in ('diagnose','transcribe')`;
       await tx`update users set profile=${tx.json(s.profile)} where id=${owner}`;
       for (const x of s.sheets) {
         if (before.get(x.id) === JSON.stringify(x)) continue;
@@ -165,16 +175,22 @@ export function repository(sql: DB) {
       return output(s, now, id, result, cmd);
     });
   }
-  async function status(who:Identity,now:number,op:string,key?:string){
-    if(key){
-      const g=guests.get(key),entry=g?.events.get(op)
-      return g&&entry?{done:true,view:view(g.s,now,entry.outcome.id)}:{done:false}
+  async function status(who: Identity, now: number, op: string, key?: string) {
+    if (key) {
+      const g = guests.get(key),
+        entry = g?.events.get(op);
+      return g && entry
+        ? { done: true, view: view(g.s, now, entry.outcome.id) }
+        : { done: false };
     }
-    return sql.begin(async tx=>{
-      const {s}=await load(tx,who,now)
-      const [entry]=await tx`select outcome from events where owner=${who.user} and op=${op} and kind='submit'`
-      return entry?{done:true,view:view(s,now,entry.outcome.id)}:{done:false}
-    })
+    return sql.begin(async (tx) => {
+      const { s } = await load(tx, who, now);
+      const [entry] =
+        await tx`select outcome from events where owner=${who.user} and op=${op} and kind='submit'`;
+      return entry
+        ? { done: true, view: view(s, now, entry.outcome.id) }
+        : { done: false };
+    });
   }
-  return { run, guest,status, forget: (key: string) => guests.delete(key) };
+  return { run, guest, status, forget: (key: string) => guests.delete(key) };
 }
