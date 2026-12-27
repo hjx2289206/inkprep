@@ -69,8 +69,12 @@ async function client() {
     assert.equal(res.statusCode, status, res.body);
     return res.json();
   }
-  const study = (action: Action): Promise<View> =>
-    request("study", { action, op: id() });
+  let receipt: string | undefined;
+  async function study(action: Action): Promise<View> {
+    const result = await request("study", { action, op: id(), receipt });
+    if (result.sheet?.receipt) receipt = result.sheet.receipt;
+    return result;
+  }
   const page = id(),
     sheet = (await study({ type: "open", item: "sine.v1", mode: "practice" }))
       .sheet!;
@@ -91,6 +95,7 @@ async function client() {
         "grants",
         {
           ...base,
+          receipt,
           purpose: "latex",
           content: "strokes",
           scope: "once",

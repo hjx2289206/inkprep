@@ -62,6 +62,7 @@ async function send() {
   const data: Permission = {
     id,
     page,
+    receipt: s.sheet?.receipt,
     purpose,
     provider: provider.value,
     scope: scope.value,

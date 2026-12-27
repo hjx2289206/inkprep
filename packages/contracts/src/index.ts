@@ -95,6 +95,8 @@ export type Attempt = {
   correct?: boolean | null;
   skipped?: boolean;
   uncertain?: boolean;
+  seenBeforeSubmission?: boolean;
+  parked?: boolean;
   assisted: boolean;
   feedback: Feedback[];
 };
@@ -106,6 +108,7 @@ export type Sheet = {
   attempt?: Attempt;
   snapshot?: Draft;
   solution?: string;
+  receipt?: string;
   book?: string;
   title?: string;
 };
@@ -173,7 +176,11 @@ export const actions = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ai"), enabled: z.boolean() }),
 ]);
 export type Action = z.infer<typeof actions>;
-export const request = z.object({ op: id, action: actions });
+export const request = z.object({
+  op: id,
+  action: actions,
+  receipt: id.optional(),
+});
 export const credentials = z.object({
   email: z.email().max(254).toLowerCase(),
   password: z.string().min(8).max(128),
@@ -184,6 +191,7 @@ export const credentials = z.object({
 const inkPurpose = z.enum(["text", "latex", "transcribe"]);
 export const permission = z.strictObject({
   id,
+  receipt: id.optional(),
   page: id,
   provider: name,
   purpose: z.enum([...inkPurpose.options, "diagnose", "tutor"]),

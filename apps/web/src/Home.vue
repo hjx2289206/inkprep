@@ -22,7 +22,6 @@ function tags(id:string){
 function showHistory(id:string){
  const r=o.value.history.find(x=>x.id===id)!
  if(active(r.item)){s.open(r.item,'review');return}
- if((o.value.due[r.item]||records(r.item).some(a=>!a.finished))&&!confirm('查看旧稿会影响本轮独立作答，待复测的题将从现在起再等 24 小时。继续查看？'))return
  s.history(id)
 }
 async function newPage(){await s.run({type:'page',book:book.value,title:title.value},true)}
@@ -78,9 +77,9 @@ async function newPage(){await s.run({type:'page',book:book.value,title:title.va
 <button class="line" @click="s.go('进展')">查看学习记录<ChevronRight class="right"/></button></section></template>
 <section class="card" v-if="s.page==='进展'">
 <h3>学习记录</h3><p>已练 {{o.items.filter(q=>done(q.id)).length}} 题　·　待复测 {{due.length}} 题</p>
-<button class="line" v-for="a in [...o.history].reverse()" @click="a.finished?showHistory(a.id):s.open(a.item,a.mode)">
-<div>{{label(a.item)}}<small>{{a.round===1?'首次练习':a.mode==='review'?'独立复测':'再练'}}　{{a.finished?fmt(a.finished):'进行中'}}</small></div>
-<span class="right">{{active(a.item)?'继续复测':!a.finished?'继续':a.skipped?'不会做':a.correct===null?(a.mode==='review'&&!a.uncertain?'已完成复练':'已交卷'):a.correct?'答对':'答错'}}<small>{{a.uncertain?'独立性待核实':a.assisted?'获得帮助':a.checked?'核对过步骤':''}}</small></span><ChevronRight/></button>
+<button class="line" v-for="a in [...o.history].reverse()" @click="a.finished||a.parked?showHistory(a.id):s.open(a.item,a.mode)">
+<div>{{label(a.item)}}<small>{{a.round===1?'首次练习':a.mode==='review'?'独立复测':'再练'}}　{{a.finished?fmt(a.finished):a.parked?'已保存草稿':'进行中'}}</small></div>
+<span class="right">{{active(a.item)?'继续复测':a.parked?'查看草稿':!a.finished?'继续':a.skipped?'不会做':a.correct===null?(a.mode==='review'&&!a.uncertain&&!a.seenBeforeSubmission?'已完成复练':'已交卷'):a.correct?'答对':'答错'}}<small>{{a.seenBeforeSubmission?'交卷前查看旧稿':a.uncertain?'独立性待核实':a.assisted?'获得帮助':a.checked?'核对过步骤':''}}</small></span><ChevronRight/></button>
 </section>
 <section v-if="s.page==='AI 导师'" class="card"><h3 class="purple"><Sparkles/>题旁辅导</h3><p>{{o.provider&&o.ai?'交卷后，在题旁提问。':'文字导师暂未开启。练习时可先看老师写好的提示。'}}</p>
 <button @click="s.open(focus)">去练习</button> <button v-if="!s.guest" @click="s.run({type:'ai',enabled:!o.ai})">{{o.ai?'关闭 AI':'启用 AI'}}</button></section>

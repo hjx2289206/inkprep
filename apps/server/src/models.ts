@@ -7,7 +7,7 @@ import {
   type Permission,
   type Stroke,
 } from "@inkprep/contracts";
-import { load, type DB, type Identity } from "./db";
+import { load, findReceipt, type DB, type Identity } from "./db";
 import { lookup, type State } from "./study";
 import { Problem, question } from "./content";
 import { ask, go } from "./transport";
@@ -67,7 +67,13 @@ function deny(): never {
 function validate(s: State, locked: boolean, p: Permission, engines: Engines) {
   const x = lookup(s, p.id),
     a = x.attempt;
-  if (locked || !s.profile.ai || (a?.mode === "review" && !a.finished)) deny();
+  if (
+    locked ||
+    a?.parked ||
+    !s.profile.ai ||
+    (a?.mode === "review" && !a.finished)
+  )
+    deny();
   const step = p.purpose === "transcribe" || p.purpose === "diagnose";
   const chat = p.purpose === "tutor";
   const content = chat
@@ -168,7 +174,11 @@ export function models(sql: DB, engines: Engines, clock: () => number) {
     const p = permission.parse(body);
     return sql.begin(async (tx) => {
       const { s, locked } = await load(tx, who, clock(), p.id);
-      validate(s, locked, p, engines);
+      const { x } = validate(s, locked, p, engines);
+      if (x.attempt?.finished) {
+        if (!p.receipt) deny();
+        await findReceipt(tx, who.user, x.id, p.receipt);
+      }
       const key = randomUUID();
       await tx`insert into model_grants(id,token,details) values(${key},${who.token},${tx.json(p)})`;
       return { grant: key };

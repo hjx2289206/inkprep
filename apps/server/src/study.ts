@@ -65,8 +65,15 @@ export function lookup(s: State, id: string) {
 }
 export function view(s: State, time: number, id?: string): View {
   const { user, email, zone, profile: p } = s;
+  const inReview = new Map(
+    s.sheets.flatMap(({ attempt: a }) =>
+      a?.mode === "review" && !a.finished ? [[a.item, a.id] as const] : [],
+    ),
+  );
   const history = s.sheets.flatMap((x) => {
     if (!x.attempt) return [];
+    const review = inReview.get(x.attempt.item);
+    if (review && review !== x.id) return [];
     if (!("hints" in x.attempt)) return [x.attempt];
     const { hints, feedback, ...a } = x.attempt;
     return [a];
@@ -103,6 +110,8 @@ function start(s: State, act: Extract<Action, { type: "open" }>, now: number) {
   if (mode === "review") {
     if (!p.due[item] || now < p.due[item])
       throw new Problem("还没到复测时间", 409);
+    const early = rounds.at(-1)?.attempt;
+    if (early && !early.finished) early.parked = true;
   } else {
     const prev = rounds.at(-1);
     if (prev && !prev.attempt?.finished) return prev;
@@ -123,8 +132,31 @@ function start(s: State, act: Extract<Action, { type: "open" }>, now: number) {
   s.sheets.push(sheet);
   return sheet;
 }
-export type Outcome = { id?: string; conflict?: boolean };
-export function apply(s: State, act: Action, now: number): Outcome {
+function storeCopy(x: Sheet, draft: Sheet["draft"]) {
+  if (!same(draft, x.draft) && !x.copies.some((c) => same(c, draft)))
+    x.copies.push(draft);
+}
+export type Outcome = {
+  id?: string;
+  conflict?: boolean;
+  receipt?: string;
+  afterReview?: string;
+  revised?: string;
+};
+export function lastReview(s: State, item: string) {
+  return s.sheets.findLast(
+    (x) =>
+      x.attempt?.item === item &&
+      x.attempt.mode === "review" &&
+      x.attempt.finished,
+  )?.attempt;
+}
+export function apply(
+  s: State,
+  act: Action,
+  now: number,
+  receipt?: Outcome,
+): Outcome {
   const p = s.profile;
   const schedule = (item: string, base = now) =>
     (p.due[item] = Math.max(p.due[item] || 0, base + day));
@@ -165,32 +197,50 @@ export function apply(s: State, act: Action, now: number): Outcome {
       return {};
     case "late": {
       const seen = s.sheets.find((x) => x.id === act.id)?.attempt;
-      if (!seen?.finished) throw new Problem("没有这份历史作答", 403);
-      const last = s.sheets
-        .filter(
-          (x) =>
-            x.attempt?.item === seen.item &&
-            x.attempt.mode === "review" &&
-            x.attempt.finished,
-        )
-        .at(-1)?.attempt;
-      if (last?.finished && last.round > seen.round && last.id !== act.after) {
-        const target = s.sheets.find((x) => x.id === act.after)?.attempt;
-        if (
-          target &&
-          target.item === seen.item &&
-          target.round < last.round - 1
-        )
-          return {};
+      if (!seen?.finished && !seen?.parked)
+        throw new Problem("没有这份历史作答", 403);
+      const item = seen.item;
+      const review = active(s, item)?.attempt;
+      if (review) {
+        review.seenBeforeSubmission = true;
+        schedule(item);
+        return { revised: review.id };
+      }
+      const last = lastReview(s, item);
+      // 认定交卷后的查看需要服务端的原稿打开记录，不使用设备自报的时间。
+      if (
+        last?.finished &&
+        last.round > seen.round &&
+        last.id !== receipt?.afterReview
+      ) {
         last.uncertain = true;
-        schedule(seen.item, Math.max(last.finished, now));
-      } else if (p.due[seen.item]) schedule(seen.item);
+        schedule(item, Math.max(now, last.finished));
+        return { revised: last.id };
+      }
+      if (p.due[item]) schedule(item);
+      const current = s.sheets.findLast(
+        (x) => x.attempt?.item === item,
+      )?.attempt;
+      if (current && !current.finished && !current.assisted) {
+        current.assisted = true;
+        current.help++;
+      }
       return {};
+    }
+  }
+  const selected = s.sheets.find((v) => v.id === act.id);
+  if (act.type === "save" && selected?.attempt && "draft" in selected) {
+    const review = active(s, selected.attempt.item);
+    if ((review && review !== selected) || selected.attempt.parked) {
+      storeCopy(selected, act.draft);
+      return { conflict: true };
     }
   }
   const x = lookup(s, act.id),
     a = x.attempt,
     id = x.id;
+  if (a?.parked && act.type !== "history")
+    throw new Problem("本次练习已保存在记录中", 409);
   if (act.type === "save" || act.type === "submit") {
     const old =
       act.revision !== x.revision ||
@@ -198,12 +248,8 @@ export function apply(s: State, act: Action, now: number): Outcome {
         (k) => act.draft[k].generation < x.draft[k].generation,
       );
     if (old || (act.type === "submit" && a?.finished)) {
-      if (
-        !same(act.draft, x.draft) &&
-        !x.copies.some((c) => same(c, act.draft))
-      )
-        x.copies.push(act.draft);
-      return { id, conflict: true };
+      storeCopy(x, act.draft);
+      return a?.finished ? { conflict: true } : { id, conflict: true };
     }
     if (act.type === "save") {
       if (a?.finished && x.draft.answer !== act.draft.answer)
@@ -216,10 +262,11 @@ export function apply(s: State, act: Action, now: number): Outcome {
   if (!a) throw new Problem("请先打开练习");
   const q = question(a.item);
   if (act.type === "history") {
-    if (!a.finished) throw new Problem("尚未交卷");
+    if (!a.finished && !a.parked) throw new Problem("尚未交卷");
     if (p.due[a.item]) schedule(a.item);
-    const current = s.sheets.find(
-      (v) => v.attempt?.item === a.item && !v.attempt.finished,
+    const current = s.sheets.findLast(
+      (v) =>
+        v.attempt?.item === a.item && !v.attempt.finished && !v.attempt.parked,
     )?.attempt;
     if (current && !current.assisted) {
       current.assisted = true;
@@ -274,7 +321,8 @@ export function apply(s: State, act: Action, now: number): Outcome {
     x.draft = act.draft;
     x.snapshot = structuredClone(x.draft);
     x.revision++;
-    if (act.skip || a.assisted || a.correct === false) schedule(a.item);
+    if (act.skip || a.assisted || a.correct === false || a.seenBeforeSubmission)
+      schedule(a.item);
     else if (a.mode === "review" && !a.checked && p.due[a.item] <= now)
       delete p.due[a.item];
     else if (a.mode === "review") a.uncertain = true;

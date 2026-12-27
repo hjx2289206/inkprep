@@ -34,15 +34,30 @@ async function client() {
     cookie: result.headers["set-cookie"]!.toString().split(";")[0],
     "x-user": result.json().user,
   };
-  return async (action: Action, status = 200, op = randomUUID()) => {
+  const receipts = new Map<string, string>();
+  return async (
+    action: Action,
+    status = 200,
+    op = randomUUID(),
+    useReceipt = true,
+  ) => {
     const r = await api.inject({
       method: "POST",
       url: "/api/study",
       headers,
-      payload: { op, action },
+      payload: {
+        op,
+        action,
+        receipt:
+          useReceipt && "id" in action && action.type !== "history"
+            ? receipts.get(action.id)
+            : undefined,
+      },
     });
     assert.equal(r.statusCode, status, r.body);
-    return r.json() as View;
+    const v = r.json() as View;
+    if (v.sheet?.receipt) receipts.set(v.sheet.id, v.sheet.receipt);
+    return v;
   };
 }
 const item = "root.v1";
@@ -93,7 +108,7 @@ test("领提示重放、提前练习、跨端隔离和迟到旧稿", async () =>
   await send({ ...hint, id: rid }, 409);
   assert.equal((await send(submit(rid, "1/2"))).overview.due[item], undefined);
   time += 300000;
-  const late = { type: "late", id } as const,
+  const late = { type: "late", id, after: right.sheet!.receipt } as const,
     key = randomUUID(),
     due = time + day;
   const amended = await send(late, 200, key);
@@ -294,4 +309,68 @@ test("不同推导、跳步和证明题仅确认有依据的部分", () => {
   assert.throws(() => grade(questions[2], d));
   d.answer = "3";
   assert.equal(grade(questions[2], d), null);
+});
+
+test("复测期间旧稿不回传，交卷后可证实的查看不修订成绩", async () => {
+  time = monday;
+  const send = await client();
+  const op = randomUUID();
+  const first = (await send(open, 200, op)).sheet!;
+  const wrong = (await send(submit(first.id, "0"))).sheet!;
+  await send(open, 409, op);
+  const save: Action = {
+    type: "save",
+    id: first.id,
+    revision: wrong.revision,
+    draft: { ...empty(), answer: "0" },
+  };
+  await send(save, 409, randomUUID(), false);
+  const early = (await send(open)).sheet!;
+  await send({
+    type: "save",
+    id: early.id,
+    revision: 0,
+    draft: { ...empty(), answer: "2" },
+  });
+  time += day;
+  const re = await send({ ...open, mode: "review" });
+  assert.equal(re.overview.history.length, 1);
+  assert.equal(re.sheet?.draft.answer, "");
+  const conflict = await send({
+    ...save,
+    revision: 0,
+    draft: { ...empty(), answer: "2" },
+  });
+  assert.equal(conflict.conflict, true);
+  assert.equal(conflict.sheet, undefined);
+  assert.equal(JSON.stringify(conflict).includes("平方差"), false);
+  await send({ type: "history", id: early.id }, 409);
+  const rid = re.sheet!.id;
+  await send(submit(rid, "1/2"));
+  const parked = await send({ type: "history", id: early.id });
+  assert.equal(parked.sheet?.attempt?.parked, true);
+  assert.equal(parked.sheet?.draft.answer, "2");
+  assert.equal(parked.sheet?.solution, undefined);
+  const proof = await send({ type: "history", id: first.id });
+  time += 300000;
+  const after = proof.sheet!.receipt;
+  const viewed = await send({ type: "late", id: first.id, after });
+  assert.equal(viewed.overview.due[item], undefined);
+  assert.equal(viewed.overview.history.at(-1)?.uncertain, undefined);
+  await send({ type: "late", id: early.id, after }, 409);
+  await send({ type: "late", id: first.id, after: randomUUID() }, 409);
+});
+test("复测中收到较早旧稿的查看，保留原答，结束后仍需独立复测", async () => {
+  time = monday;
+  const send = await client();
+  const first = (await send(open)).sheet!;
+  const result = (await send(submit(first.id, "0"))).sheet!;
+  time += day;
+  const review = (await send({ ...open, mode: "review" })).sheet!;
+  await send({ type: "late", id: first.id, after: result.receipt });
+  time += day;
+  const checked = await send(submit(review.id, "1/2"));
+  assert.equal(checked.sheet?.attempt?.correct, true);
+  assert.equal(checked.sheet?.attempt?.seenBeforeSubmission, true);
+  assert.equal(checked.overview.due[item], time + day);
 });

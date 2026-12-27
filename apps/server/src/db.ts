@@ -5,6 +5,7 @@ import { Problem } from "./content";
 import {
   apply,
   initial,
+  lastReview,
   studyDay,
   view,
   type State,
@@ -50,6 +51,7 @@ export async function migrate(sql: DB) {
  seq bigint generated always as identity, owner uuid references users on delete cascade,
  op uuid,kind text not null,at_ms bigint not null, fingerprint text not null,outcome jsonb not null,
  primary key(owner,op));
+ create index if not exists history_receipts on events(owner,(outcome->>'receipt')) where kind in ('submit','history');
  create table if not exists model_grants(
  id uuid primary key,token text not null references sessions(token) on delete cascade,details jsonb not null,used uuid);
  create index if not exists grants_by_session on model_grants(token);
@@ -96,7 +98,32 @@ function resetPlan(s: State, now: number) {
     s.profile.planDay = today;
   }
 }
-export type Command = { op: string; action: Action };
+export type Command = { op: string; action: Action; receipt?: string };
+export async function findReceipt(
+  tx: postgres.TransactionSql,
+  owner: string,
+  id: string,
+  key: string,
+): Promise<Outcome> {
+  const [row] =
+    await tx`select outcome from events where owner=${owner} and kind in ('submit','history')
+ and outcome->>'id'=${id} and outcome->>'receipt'=${key}`;
+  if (!row) throw new Problem("请从学习记录重新打开旧稿", 409);
+  return row.outcome;
+}
+function execute(s: State, cmd: Command, now: number, proof?: Outcome) {
+  const result = apply(s, cmd.action, now, proof);
+  const attempt = s.sheets.find((x) => x.id === result.id)?.attempt;
+  if (attempt?.finished || attempt?.parked) {
+    if (cmd.action.type === "history" || cmd.action.type === "submit") {
+      result.receipt = randomUUID();
+      result.afterReview = lastReview(s, attempt.item)?.id;
+    } else if (!s.email || proof)
+      result.receipt = proof?.receipt ?? randomUUID();
+    else throw new Problem("请从学习记录打开旧稿", 409);
+  }
+  return result;
+}
 function output(
   s: State,
   now: number,
@@ -104,11 +131,17 @@ function output(
   result?: Outcome,
   cmd?: Command,
 ) {
-  const selected = s.sheets.find((x) => x.id === id);
-  if (selected?.attempt?.finished && !result)
+  const selected = s.sheets.find((x) => x.id === (result?.id ?? id));
+  if (
+    (selected?.attempt?.finished || selected?.attempt?.parked) &&
+    !result?.receipt
+  )
     throw new Problem("请从学习记录打开旧稿", 409);
+  const reply = view(s, now, result?.id ?? id);
+  if (reply.sheet && result?.receipt)
+    reply.sheet = { ...reply.sheet, receipt: result.receipt };
   return {
-    ...view(s, now, result?.id ?? id),
+    ...reply,
     conflict: result?.conflict,
     request: cmd?.op,
   };
@@ -154,7 +187,7 @@ export function repository(sql: DB) {
         throw new Problem("请重新操作", 409);
       const s = structuredClone(g.s);
       resetPlan(s, now);
-      const result = prior?.outcome ?? (cmd && apply(s, cmd.action, now));
+      const result = prior?.outcome ?? (cmd && execute(s, cmd, now));
       const reply = output(s, now, id, result, cmd);
       g.s = s;
       if (cmd && result) g.events.set(cmd.op, { fingerprint, outcome: result });
@@ -175,7 +208,15 @@ export function repository(sql: DB) {
       }
       const before = new Map(s.sheets.map((x) => [x.id, JSON.stringify(x)]));
       const profile = JSON.stringify(s.profile);
-      const result = apply(s, cmd.action, now);
+      const key = cmd.action.type === "late" ? cmd.action.after : cmd.receipt;
+      const proof =
+        key && selected
+          ? await findReceipt(tx, owner, selected, key)
+          : undefined;
+      const result = execute(s, cmd, now, proof);
+      if (cmd.action.type === "open" && cmd.action.mode === "review") {
+        await tx`delete from model_grants where details->>'id' in (select id::text from sheets where owner=${owner} and item_version=${cmd.action.item})`;
+      }
       if (cmd.action.type === "ai" && !cmd.action.enabled)
         await tx`delete from model_grants where token in (select token from sessions where owner=${owner})`;
       if (cmd.action.type === "submit" && !result.conflict)
@@ -202,7 +243,7 @@ export function repository(sql: DB) {
       const g = guests.get(key),
         entry = g?.events.get(op);
       return g && entry
-        ? { done: true, view: view(g.s, now, entry.outcome.id) }
+        ? { done: true, view: output(g.s, now, undefined, entry.outcome) }
         : { done: false };
     }
     return sql.begin(async (tx) => {
@@ -210,9 +251,14 @@ export function repository(sql: DB) {
       const [entry] =
         await tx`select outcome from events where owner=${who.user} and op=${op} and kind='submit'`;
       await detail(tx, s, entry?.outcome.id);
-      return entry
-        ? { done: true, view: view(s, now, entry.outcome.id) }
-        : { done: false };
+      if (!entry) return { done: false };
+      try {
+        return { done: true, view: output(s, now, undefined, entry.outcome) };
+      } catch (e) {
+        if (e instanceof Problem && e.statusCode === 409)
+          return { done: true, view: view(s, now) };
+        throw e;
+      }
     });
   }
   return { run, guest, status, forget: (key: string) => guests.delete(key) };
