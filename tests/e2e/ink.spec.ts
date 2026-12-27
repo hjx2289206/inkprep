@@ -525,3 +525,54 @@ test("在纸内拖动选区、复制和移除，未选笔迹与公式保持原�
   await expect(other.getByText("已圈选 1 笔")).toBeVisible();
   await other.close();
 });
+
+test("边写边碰到公式不移位，清空不留下旧编辑框", async ({ page: p }) => {
+  await p.setViewportSize({ width: 820, height: 1180 });
+  await login(p);
+  await click(p, "开始练习");
+  await click(p, "插入公式");
+  await p.getByLabel("LaTeX 公式").fill("x^2");
+  await click(p, "放到画布");
+  const surface = p.locator("svg[aria-label=草稿纸]");
+  await surface.scrollIntoViewIfNeeded();
+  const { x, y } = (await surface.boundingBox())!;
+  const formula = p.locator(".block .katex");
+  const origin = (await formula.boundingBox())!;
+  const input = await p.context().newCDPSession(p);
+  const pen = (type: "mousePressed" | "mouseMoved" | "mouseReleased", shift = 0) =>
+    input.send("Input.dispatchMouseEvent", {
+      type,
+      pointerType: "pen",
+      button: "left",
+      buttons: type === "mouseReleased" ? 0 : 1,
+      x: x + 80 + shift,
+      y: y + 65 + shift / 3,
+    });
+  await pen("mousePressed");
+  await pen("mouseMoved", 30);
+  for (const type of ["touchStart", "touchMove", "touchEnd"] as const) {
+    await input.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints:
+        type === "touchEnd"
+          ? []
+          : [{ id: 2, x: origin.x + (type === "touchMove" ? 58 : 4), y: origin.y + 4 }],
+    });
+  }
+  await pen("mouseMoved", 90);
+  await pen("mouseReleased", 90);
+  expect((await formula.boundingBox())!.x).toBeCloseTo(origin.x, 0);
+  const stroke = surface.locator("path");
+  await expect(stroke).toHaveCount(1);
+  expect((await stroke.boundingBox())!.width).toBeGreaterThan(85);
+  await click(p, "撤销");
+  await expect(stroke).toHaveCount(0);
+  await expect(formula).toBeVisible();
+  await click(p, "编辑内容");
+  await p.getByLabel("LaTeX 公式").fill("x^3");
+  await click(p, "清空");
+  await expect(p.getByLabel("LaTeX 公式")).toHaveCount(0);
+  await expect(formula).toHaveCount(0);
+  await click(p, "撤销");
+  await expect(formula.locator("annotation")).toHaveText("x^2");
+});

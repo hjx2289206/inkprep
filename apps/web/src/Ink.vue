@@ -45,6 +45,7 @@ const svg = ref<SVGSVGElement>(),
   h = ref(600);
 const menu = ref<HTMLElement>();
 function clear() {
+  editing.value = undefined;
   const p = paper.value;
   change({ ...blank(p.height), auto: p.auto, generation: p.generation + 1 });
 }
@@ -255,24 +256,32 @@ function fit() {
 let resizeY = 0,
   startHeight = 0,
   minHeight = 200;
+// 手掌碰到公式或虚线时，不接管正在书写的笔。只有开始拖动的触点可以结束它。
+function beginDrag(e: PointerEvent) {
+  if (read.value || pointer !== -1 || e.button !== 0) return false;
+  (e.currentTarget as Element).setPointerCapture(e.pointerId);
+  pointer = e.pointerId;
+  input = e.pointerType;
+  current.value = snapshot();
+  return true;
+}
 function resize(e: PointerEvent) {
-  if (!current.value || !(e.currentTarget as Element).hasPointerCapture(e.pointerId)) return;
+  if (pointer !== e.pointerId || !current.value) return;
   const p = current.value;
   p.height = Math.max(minHeight, startHeight + (e.clientY - resizeY) / ratio.value);
 }
 function beginResize(e: PointerEvent) {
-  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-  current.value = snapshot();
+  if (!beginDrag(e)) return;
   resizeY = e.clientY;
-  startHeight = current.value.height;
-  const b = bounds(current.value.strokes, current.value.objects, sizes());
+  startHeight = paper.value.height;
+  const b = bounds(paper.value.strokes, paper.value.objects, sizes());
   minHeight = Math.max(200, (b?.bottom ?? 0) + 10);
 }
-function drop() {
-  if (current.value) {
-    change(current.value);
-    current.value = undefined;
-  }
+function drop(e: PointerEvent) {
+  if (pointer !== e.pointerId || !current.value) return;
+  pointer = -1;
+  change(current.value);
+  current.value = undefined;
 }
 const editing = ref<Block>();
 const editor = ref<HTMLElement>();
@@ -344,14 +353,12 @@ async function place() {
 }
 let offset: Point = [0, 0];
 function drag(e: PointerEvent, b: Block) {
-  if (read.value) return;
-  (e.currentTarget as Element).setPointerCapture(e.pointerId);
-  current.value = snapshot();
+  if (!beginDrag(e)) return;
   const p = at(e);
   offset = [p[0] - b.x, p[1] - b.y];
 }
 function shift(e: PointerEvent, b: Block) {
-  if (!(e.currentTarget as Element).hasPointerCapture(e.pointerId) || !current.value) return;
+  if (pointer !== e.pointerId || !current.value) return;
   const [x, y] = at(e);
   const block = current.value.objects.find((a) => a.id === b.id)!;
   const el = e.currentTarget as HTMLElement;
