@@ -1,6 +1,6 @@
 # 002 · 首版从今日学习到隔天复测
 
-**第 42 轮基线与第五份评审修订已确认，可启动 1A。** [001](001-study-loop.md)仅描述早期预览。正式目标遵循[宪章](../CHARTER.md)、[架构](../ARCHITECTURE.md)和[领域约定](../DOMAIN-CONTRACT.md)。下列条件尚未执行验收。
+**第 42 轮基线与第五份评审修订已确认，可启动 1A。** [001](001-study-loop.md)仅描述早期预览。正式目标遵循[宪章](../CHARTER.md)、[架构](../ARCHITECTURE.md)和[领域约定](../DOMAIN-CONTRACT.md)。1A 已开始验证，见[当前进度与实测范围](../handoff/1A-STATUS.md)，维护者尚未验收。
 
 ## 首次试用
 

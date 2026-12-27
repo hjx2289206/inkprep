@@ -1,6 +1,6 @@
 # InkPrep 首版架构
 
-**首版架构与终审修订已确认。** 遵守[宪章 1.2](CHARTER.md)、[产品决定](handoff/PRODUCT-DECISIONS.md)与[领域约定](DOMAIN-CONTRACT.md)。从[规格 002 的 1A](specs/002-first-release.md#四批交付与评审)开始。工程尚未开工。
+**首版架构与终审修订已确认。** 遵守[宪章 1.2](CHARTER.md)、[产品决定](handoff/PRODUCT-DECISIONS.md)与[领域约定](DOMAIN-CONTRACT.md)。从[规格 002 的 1A](specs/002-first-release.md#四批交付与评审)开始。以下保留开工前的架构决定。原型已经清理，正式工程进度见[1A 试用与验收记录](handoff/1A-STATUS.md)。
 
 ## 正式工程从零编写
 

@@ -1,6 +1,6 @@
 # 首版学习记录与数据约定
 
-第 42 轮基线及终审修订已确认。表名、字段和路径可在不改变行为、权限及持久化语义的前提下调整。尚未编码。配合[架构](ARCHITECTURE.md)、[产品决定](handoff/PRODUCT-DECISIONS.md)与[验收表](specs/002-first-release.md#验收表)使用。
+第 42 轮基线及终审修订已确认。表名、字段和路径可在不改变行为、权限及持久化语义的前提下调整。实际落地范围见[1A 试用与验收记录](handoff/1A-STATUS.md)。配合[架构](ARCHITECTURE.md)、[产品决定](handoff/PRODUCT-DECISIONS.md)与[验收表](specs/002-first-release.md#验收表)使用。
 
 ## 一次学习如何标识
 

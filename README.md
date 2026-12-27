@@ -1,6 +1,6 @@
 # InkPrep
 
-自学用的数学练习和手写笔记。当前为 [1A 试用版本](docs/handoff/1A.md)，验收范围见[规格 002](docs/specs/002-first-release.md)。样课使用本项目原创的六道极限题。英语阅读尚未开始。
+自学用的数学练习和手写笔记。当前为 [1A 试用版本](docs/handoff/1A-STATUS.md)，验收范围见[规格 002](docs/specs/002-first-release.md)。样课使用本项目原创的六道极限题。英语阅读尚未开始。
 
 ## 在本机体验
 
