@@ -108,7 +108,7 @@ function scale(factor:number){
 }
 let resizeY=0,startHeight=0
 function resize(e:PointerEvent){
- if(!current.value)return
+ if(!current.value||!(e.currentTarget as Element).hasPointerCapture(e.pointerId))return
  const p=current.value
  let min=200
  for(const l of p.strokes)for(const pt of l.points)min=Math.max(min,pt[1]+8)
@@ -175,7 +175,7 @@ watch(()=>paper.value.selection.join(),()=>converting.value=false)
 <button @click="place"><Check/>放到画布</button> <button @click="editing=undefined"><X/>取消</button>
 <button v-if="paper.objects.some(b=>b.id===editing?.id)" @click="change({...paper,objects:paper.objects.filter(b=>b.id!==editing?.id)});editing=undefined">移除</button>
 </div>
-<div class="paper" ref="frame" :class="{infinite,fixed}" :style="{height:infinite?'max(440px, 68dvh)':shown.height*ratio+'px',backgroundSize:20*ratio+'px '+20*ratio+'px',backgroundPosition:-view[0]*ratio+'px '+ -view[1]*ratio+'px'}">
+<div class="paper" ref="frame" :class="{infinite,fixed}" :style="{height:infinite?'max(440px, 68dvh)':shown.height*ratio+'px'}">
 <slot :scale="ratio"/>
 <svg class="surface" :aria-label="label" ref="svg" :viewBox="view.join(' ')" :style="{touchAction:infinite||!read&&!onlyPen?'none':'pan-y'}" @pointerdown="down" @pointermove="move" @pointerup="end" @pointercancel="end">
 <g fill="none" stroke-linejoin="round" stroke-linecap="round">
