@@ -378,3 +378,31 @@ test('离线展开旧稿后迟到五分钟，原分保留且到期只恢复一�
  await click(p,'返回');await expect(p.getByText('暂无到期复测')).toBeVisible()
  await phone.close()
 })
+
+test('游客登录失败能回到笔迹，注册和登录都不合并体验记录',async({page:p})=>{
+ const email=randomUUID()+'@example.test'
+ await p.goto('/')
+ const experience=async()=>{
+   await click(p,'体验样课');await click(p,'开始练习');await write(p)
+   await click(p,'辅导');await click(p,'看提示');await expect(p.getByText('已获帮助')).toBeVisible()
+   await click(p,'我的');await click(p,'登录或注册')
+ }
+ const fill=async()=>{
+   await p.locator('input[type=email]').fill(email)
+   await p.locator('input[type=password]').fill('Test-only-8401')
+ }
+ await experience();await fill();await click(p,'登录')
+ await expect(p.getByText('邮箱或密码不正确')).toBeVisible()
+ await click(p,'返回体验');await click(p,'今日');await click(p,'继续练习')
+ await expect(p.locator('.surface path')).toHaveCount(1)
+ await expect(p.getByText('已获帮助')).toBeVisible()
+ await click(p,'我的');await click(p,'登录或注册');await click(p,'注册账号');await fill();await click(p,'注册')
+ await expect(button(p,'开始练习')).toBeVisible()
+ await click(p,'进展');await expect(p.getByText('首次练习',{exact:false})).toHaveCount(0)
+ await click(p,'我的');await click(p,'退出登录')
+ await expect(p.locator('input[type=email]')).toHaveValue('')
+ await experience();await fill();await click(p,'登录')
+ await click(p,'开始练习')
+ await expect(p.locator('.surface path')).toHaveCount(0)
+ await expect(p.getByText('已获帮助')).toHaveCount(0)
+})

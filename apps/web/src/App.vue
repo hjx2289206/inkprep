@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {defineAsyncComponent,ref,onMounted} from 'vue'
+import {defineAsyncComponent,ref,onMounted,watch} from 'vue'
 import {BookOpen,CalendarDays,CircleUserRound,RotateCcw,Sparkles,X,Moon,Sun} from 'lucide-vue-next'
 import {useStudy} from './store'
 import Home from './Home.vue'
@@ -8,6 +8,8 @@ const s=useStudy(),email=ref(''),pass=ref(''),dark=ref(localStorage.getItem('the
 const mobile=['今日','课程','AI 导师','复习','我的'],icons=[CalendarDays,BookOpen,Sparkles,RotateCcw,CircleUserRound]
 function theme(){document.documentElement.classList.toggle('dark',dark.value);localStorage.setItem('theme',dark.value?'dark':'light')}
 onMounted(()=>{theme();s.boot()})
+watch(()=>s.overview?.user,()=>{email.value='';pass.value=''})
+watch(()=>s.auth,()=>{pass.value=''})
 async function login(){await s.login(email.value,pass.value,s.auth==='注册');pass.value=''}
 </script>
 <template>

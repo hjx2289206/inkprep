@@ -10,24 +10,31 @@ const user=ref(''),guest=ref(''),overview=ref<Overview>(),sheet=ref<Sheet>(),pag
 const item=computed(()=>overview.value?.items.find(q=>q.id===sheet.value?.attempt?.item))
 const neighbors=ref<Record<string,Sheet>>({})
 const channel=new BroadcastChannel('inkprep.session')
-let epoch=0
+let epoch=0,progress=''
 const prefix=()=>location.origin+'/'+user.value+'/'
 const tab=uid()
 const queue=new Map<string,Pending>()
 const pendingSubmit=ref('')
 let timer=0,writing=Promise.resolve(),flight:Promise<boolean>|undefined
 function reset(){
- epoch++;neighbors.value={};user.value='';guest.value='';overview.value=undefined;sheet.value=undefined;page.value='今日';notice.value='';status.value='';queue.clear();auth.value='登录';pendingSubmit.value='';switching.value=false;busy.value=false
+ epoch++;progress='';neighbors.value={};user.value='';guest.value='';overview.value=undefined;sheet.value=undefined;page.value='今日';notice.value='';status.value='';queue.clear();auth.value='登录';pendingSubmit.value='';switching.value=false;busy.value=false
 }
 async function api(path:string,body?:unknown,method=body?'POST':'GET'){
  const before=epoch
- const response=await fetch('/api/'+path,{method,keepalive:method==='DELETE',signal:AbortSignal.timeout(path==='model'?35000:10000),headers:{'x-inkprep':'1',...(user.value?{'x-user':user.value}:{}),...(guest.value?{'x-guest':guest.value}:{}),...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined})
+ const sample=guest.value&&(path==='study'||path.startsWith('today'))
+ if(sample){
+  body={progress,command:body,id:path.split('?id=')[1]}
+  path='guest/study'
+  method='POST'
+ }
+ const response=await fetch('/api/'+path,{method,keepalive:method==='DELETE',signal:AbortSignal.timeout(path==='model'?35000:10000),headers:{'x-inkprep':'1',...(user.value?{'x-user':user.value}:{}),...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined})
  const data=await response.json()
  if(before!==epoch)throw Error('账号已切换')
  if(!response.ok){
  if(response.status===401&&path!=='sessions')reset()
  throw Object.assign(Error(data.error),{status:response.status})
  }
+ if(sample&&data.progress)progress=data.progress
  offline.value=false
  return data
 }
@@ -72,7 +79,7 @@ async function sync(){
  const before=epoch
  try{
  if(pendingSubmit.value){
- const r=await api('status/'+pendingSubmit.value)
+ const r=guest.value?{done:false}:await api('status/'+pendingSubmit.value)
  sessionStorage.removeItem(prefix()+'submit')
  if(r.done)display(r.view,true)
  else notice.value='提交尚未收到，请核对后重新提交'
@@ -169,13 +176,11 @@ async function note(id:string){
  if(!await flush())return
  try{display(await api('today?id='+id),true)}catch(e){error(e)}
 }
-async function enter(id:string,isGuest=false){
- reset();user.value=id;guest.value=isGuest?id:'';auth.value=''
- if(!isGuest){
+async function enter(id:string){
+ reset();user.value=id;auth.value=''
  pendingSubmit.value=sessionStorage.getItem(prefix()+'submit')||''
  publicDevice.value=localStorage.getItem('public')==='true'
  for(const [k,v] of await entries<string,Pending>())if(k.startsWith(prefix()))queue.set(k,v)
- }
  await flush()
  display(await api('today'))
 }
@@ -188,8 +193,15 @@ async function login(email:string,password:string,register:boolean){
  await enter(id)
  }catch(e){error(e)}
 }
-async function demo(){try{await enter((await api('guest',{})).key,true)}catch(e){error(e)}}
+async function demo(){
+ try{
+ const data=await api('guest',{})
+ reset();progress=data.progress;guest.value=data.overview.user;user.value=guest.value;auth.value=''
+ display(data)
+ }catch(e){error(e)}
+}
 async function leave(choice=''){
+ if(guest.value){reset();return}
  if(!choice&&!await flush()&&queue.size){switching.value=true;return}
  await writing
  if(choice==='keep'&&(publicDevice.value||status.value.includes('失败')))return
@@ -203,7 +215,7 @@ async function leave(choice=''){
 }
 async function refresh(){
  if(!user.value||busy.value)return
- if(guest.value){if(await flush())try{display(await api('today'))}catch(e){error(e)};return}
+ if(guest.value){await flush();return}
  try{
  if(localStorage.getItem('signed-out')||(await api('session')).user!==user.value){reset();return}
  if(!await flush())return
@@ -227,6 +239,7 @@ async function boot(){
 channel.onmessage=()=>{if(!guest.value)reset()}
 window.addEventListener('online',refresh)
 window.addEventListener('offline',()=>offline.value=true)
+window.addEventListener('pagehide',()=>{if(guest.value)reset()})
 window.addEventListener('pageshow',e=>{if(e.persisted)refresh()})
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
 window.setInterval(()=>{if(!document.hidden&&!offline.value&&!queue.size)refresh()},15000)

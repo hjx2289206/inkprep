@@ -1,3 +1,4 @@
+import { guestPractice } from "./guest";
 import Fastify, { type FastifyRequest } from "fastify";
 import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
@@ -62,10 +63,10 @@ export async function app(sql: DB, clock = Date.now, engines: Engines = {}) {
     token: token(req),
     user: uuid.parse(req.headers["x-user"]),
   });
-  const guestKey = (req: FastifyRequest) =>
-    uuid.optional().parse(req.headers["x-guest"]);
+  const guest = guestPractice();
   const limit = { config: { rateLimit: { max: 25, timeWindow: "1 minute" } } };
-  api.post("/api/guest", limit, async () => ({ key: db.guest() }));
+  api.post("/api/guest", limit, async () => guest.start(clock()));
+  api.post("/api/guest/study", async (req) => guest.run(clock(), req.body));
   api.post("/api/sessions", limit, async (req, res) => {
     const { email, password, zone, register } = credentials.parse(req.body);
     try {
@@ -98,13 +99,11 @@ export async function app(sql: DB, clock = Date.now, engines: Engines = {}) {
       secure: req.protocol === "https",
       maxAge: 1209600,
     });
-    db.forget(guestKey(req) ?? "");
     return { user };
   });
   api.delete("/api/sessions/current", async (req, res) => {
     await model.revoke({ token: token(req), user: "" });
     await sql`delete from sessions where token=${token(req)}`;
-    db.forget(guestKey(req) ?? "");
     res.clearCookie("session", { path: "/" });
     return { ok: true };
   });
@@ -119,13 +118,12 @@ export async function app(sql: DB, clock = Date.now, engines: Engines = {}) {
       clock(),
       undefined,
       z.object({ id: uuid.optional() }).parse(req.query).id,
-      guestKey(req),
     ),
   );
   api.post("/api/study", async (req) => {
     const cmd = request.parse(req.body),
       who = identity(req);
-    const v = await db.run(who, clock(), cmd, undefined, guestKey(req));
+    const v = await db.run(who, clock(), cmd);
     if (cmd.action.type === "ai" && !cmd.action.enabled) model.stop(who.user);
     return v;
   });
@@ -143,7 +141,6 @@ export async function app(sql: DB, clock = Date.now, engines: Engines = {}) {
       identity(req),
       clock(),
       z.object({ op: uuid }).parse(req.params).op,
-      guestKey(req),
     ),
   );
   return api;

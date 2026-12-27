@@ -4,7 +4,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { Problem } from "./content";
 import {
   apply,
-  initial,
   lastReview,
   studyDay,
   view,
@@ -91,7 +90,7 @@ async function detail(tx: postgres.TransactionSql, s: State, id?: string) {
     await tx`select body from sheets where owner=${s.user} and id=${id}`;
   s.sheets[index] = row.body;
 }
-function resetPlan(s: State, now: number) {
+export function resetPlan(s: State, now: number) {
   const today = studyDay(now, s.zone);
   if (s.profile.planDay !== today) {
     s.profile.plan = [];
@@ -111,7 +110,7 @@ export async function findReceipt(
   if (!row) throw new Problem("请从学习记录重新打开旧稿", 409);
   return row.outcome;
 }
-function execute(s: State, cmd: Command, now: number, proof?: Outcome) {
+export function execute(s: State, cmd: Command, now: number, proof?: Outcome) {
   const result = apply(s, cmd.action, now, proof);
   const attempt = s.sheets.find((x) => x.id === result.id)?.attempt;
   if (attempt?.finished || attempt?.parked) {
@@ -124,7 +123,7 @@ function execute(s: State, cmd: Command, now: number, proof?: Outcome) {
   }
   return result;
 }
-function output(
+export function output(
   s: State,
   now: number,
   id?: string,
@@ -147,52 +146,13 @@ function output(
   };
 }
 export function repository(sql: DB) {
-  const guests = new Map<
-    string,
-    {
-      s: State;
-      until: number;
-      events: Map<string, { fingerprint: string; outcome: Outcome }>;
-    }
-  >();
-  function guest() {
-    for (const [k, g] of guests) if (g.until < Date.now()) guests.delete(k);
-    const key = randomUUID();
-    guests.set(key, {
-      s: {
-        user: key,
-        email: "",
-        zone: "Asia/Shanghai",
-        profile: initial(),
-        sheets: [],
-      },
-      until: Date.now() + 3600000,
-      events: new Map(),
-    });
-    return key;
-  }
   async function run(
     who: Identity,
     now: number,
     cmd?: Command,
     id?: string,
-    guestKey?: string,
   ): Promise<View> {
     const fingerprint = hash(JSON.stringify(cmd?.action ?? null));
-    if (guestKey) {
-      const g = guests.get(guestKey);
-      if (!g || g.until < Date.now()) throw new Problem("请重新体验", 401);
-      const prior = cmd && g.events.get(cmd.op);
-      if (prior && prior.fingerprint !== fingerprint)
-        throw new Problem("请重新操作", 409);
-      const s = structuredClone(g.s);
-      resetPlan(s, now);
-      const result = prior?.outcome ?? (cmd && execute(s, cmd, now));
-      const reply = output(s, now, id, result, cmd);
-      g.s = s;
-      if (cmd && result) g.events.set(cmd.op, { fingerprint, outcome: result });
-      return reply;
-    }
     return sql.begin(async (tx) => {
       const selected = cmd && "id" in cmd.action ? cmd.action.id : id;
       const { s } = await load(tx, who, now, selected);
@@ -238,14 +198,7 @@ export function repository(sql: DB) {
       return output(s, now, id, result, cmd);
     });
   }
-  async function status(who: Identity, now: number, op: string, key?: string) {
-    if (key) {
-      const g = guests.get(key),
-        entry = g?.events.get(op);
-      return g && entry
-        ? { done: true, view: output(g.s, now, undefined, entry.outcome) }
-        : { done: false };
-    }
+  async function status(who: Identity, now: number, op: string) {
     return sql.begin(async (tx) => {
       const { s } = await load(tx, who, now);
       const [entry] =
@@ -261,5 +214,5 @@ export function repository(sql: DB) {
       }
     });
   }
-  return { run, guest, status, forget: (key: string) => guests.delete(key) };
+  return { run, status };
 }
