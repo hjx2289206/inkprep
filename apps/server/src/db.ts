@@ -51,7 +51,7 @@ export async function migrate(sql: DB) {
  seq bigint generated always as identity, owner uuid references users on delete cascade,
  op uuid,kind text not null,at_ms bigint not null, fingerprint text not null,outcome jsonb not null,
  primary key(owner,op));
- create index if not exists history_receipts on events(owner,(outcome->>'receipt')) where kind in ('submit','history');
+ create index if not exists history_receipts on events(owner,(outcome->>'receipt')) where kind in ('submit','history','note','excerpt');
  create table if not exists model_grants(
  id uuid primary key,token text not null references sessions(token) on delete cascade,details jsonb not null,used uuid);
  create index if not exists grants_by_session on model_grants(token);
@@ -108,14 +108,21 @@ export async function findReceipt(
   key: string,
 ): Promise<Outcome> {
   const [row] =
-    await tx`select outcome from events where owner=${owner} and kind in ('submit','history')
+    await tx`select outcome from events where owner=${owner} and kind in ('submit','history','note','excerpt')
  and outcome->>'id'=${id} and outcome->>'receipt'=${key}`;
   if (!row) throw new Problem("请从学习记录重新打开旧稿", 409);
   return row.outcome;
 }
 export function execute(s: State, cmd: Command, now: number, proof?: Outcome) {
   const result = apply(s, cmd.action, now, proof);
-  const attempt = s.sheets.find((x) => x.id === result.id)?.attempt;
+  const sheet = s.sheets.find((x) => x.id === result.id);
+  const attempt = sheet?.attempt;
+  if (sheet?.source) {
+    if (cmd.action.type === "note" || cmd.action.type === "excerpt") {
+      result.receipt = randomUUID();
+    } else if (proof) result.receipt = proof.receipt;
+    else throw new Problem("请重新打开笔记", 409);
+  }
   if (attempt?.finished || attempt?.parked) {
     if (cmd.action.type === "history" || cmd.action.type === "submit") {
       result.receipt = randomUUID();
@@ -135,7 +142,9 @@ export function output(
 ) {
   const selected = s.sheets.find((x) => x.id === (result?.id ?? id));
   if (
-    (selected?.attempt?.finished || selected?.attempt?.parked) &&
+    (selected?.attempt?.finished ||
+      selected?.attempt?.parked ||
+      selected?.source) &&
     !result?.receipt
   )
     throw new Problem("请从学习记录打开旧稿", 409);
@@ -178,7 +187,7 @@ export function repository(sql: DB) {
           : undefined;
       const result = execute(s, cmd, now, proof);
       if (cmd.action.type === "open" && cmd.action.mode === "review") {
-        await tx`delete from model_grants where details->>'id' in (select id::text from sheets where owner=${owner} and item_version=${cmd.action.item})`;
+        await tx`delete from model_grants where details->>'id' in (select id::text from sheets where owner=${owner} and (item_version=${cmd.action.item} or summary#>>'{source,item}'=${cmd.action.item}))`;
       }
       if (cmd.action.type === "ai" && !cmd.action.enabled)
         await tx`delete from model_grants where token in (select token from sessions where owner=${owner})`;

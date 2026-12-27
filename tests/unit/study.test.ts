@@ -397,3 +397,66 @@ test("同一天显式加入不抵消，跨学习日更新安排，实际经过 2
   assert.equal(next.overview.due[item], monday + day);
   await send({ ...open, mode: "review" }, 409);
 });
+
+test("笔记摘录按来源隔离，查看旧解法才重新计时", async () => {
+  time = monday;
+  const send = await client();
+  const other = await client();
+  const book = await send({ type: "book", title: "微积分" });
+  assert.equal(book.overview.books.length, 1);
+  assert.equal(book.overview.pages.length, 0);
+  const free = (await send({ type: "page", book: "微积分", title: "空白页" }))
+    .sheet!;
+  const { id } = (await send(open)).sheet!;
+  const draft = empty();
+  const mark = randomUUID();
+  draft.main.strokes = [mark, randomUUID()].map((id, i) => ({
+    id,
+    width: 2,
+    color: "#223344",
+    points: [[30, i + 30]],
+  }));
+  draft.main.selection = [mark];
+  await send({ type: "save", id, revision: 0, draft });
+  const excerpt = {
+    type: "excerpt",
+    id,
+    revision: 1,
+    area: "main",
+    book: "微积分",
+    title: "演算",
+    source: [mark],
+  } as const;
+  const action: Action = { ...excerpt, source: [mark] };
+  await send({ ...action, revision: 0 }, 409);
+  await send({ ...action, source: [draft.main.strokes[1].id] }, 409);
+  await other(action, 403);
+  const copy = (await send(action)).sheet!;
+  assert.equal(copy.draft.main.strokes.length, 1);
+  assert.notEqual(copy.draft.main.strokes[0].id, mark);
+  assert.equal(copy.source?.attempt, id);
+  await send(submit(id, "0", 0, 1));
+  time += day - 7200000;
+  const simple = await send({ type: "note", id: free.id });
+  assert.equal(simple.overview.due[item], monday + day);
+  const opened = await send(
+    { type: "note", id: copy.id },
+    200,
+    randomUUID(),
+    false,
+  );
+  assert.equal(opened.overview.due[item], time + day);
+  time += day;
+  const review = await send({ ...open, mode: "review" });
+  assert.deepEqual(
+    review.overview.pages.map((p) => p.id),
+    [free.id],
+  );
+  await send({ type: "note", id: copy.id }, 409);
+  await send({ ...action, id: review.sheet!.id, revision: 0 }, 409);
+  assert.equal((await send({ type: "note", id: free.id })).sheet?.id, free.id);
+  await send(submit(review.sheet!.id, "1/2"));
+  const restored = await send({ type: "note", id: copy.id });
+  assert.deepEqual(restored.sheet?.draft.main.strokes, copy.draft.main.strokes);
+  assert.equal(restored.overview.due[item], undefined);
+});

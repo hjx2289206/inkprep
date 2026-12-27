@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Notebook from "./Notebook.vue"
 import {ref,computed,watch} from 'vue'
 import {ArrowLeft,Check,Bookmark,Sparkles,X,ChevronLeft,ChevronRight,Maximize,Minimize} from 'lucide-vue-next'
 import Hints from "./Hints.vue"
@@ -22,6 +23,7 @@ const draft=computed(()=>{
  return {...submitted,main:{...submitted.main,selection:inspection.value}}
 })
 const readonly=computed(()=>frozen.value||copy.value>=0||a.value?.parked)
+const excerpts=computed(()=>o.value.pages.filter(p=>p.source?.attempt===x.value.id))
 const previous=computed(()=>o.value.history.findLast(r=>r.item===q.value?.id&&r.id!==a.value?.id&&(r.finished||r.parked)&&r.round<(a.value?.round??0)))
 const unfinished=computed(()=>o.value.history.find(r=>r.item===q.value?.id&&!r.finished&&!r.parked&&r.id!==a.value?.id))
 const review=computed(()=>a.value?.mode==='review'&&!a.value.finished)
@@ -94,6 +96,7 @@ async function resume(){
 <button v-if="review" @click="resume">转为普通练习</button>
 <button class="plain right" :class="{selected:flags.includes('不熟')}" @click="s.run({type:'flag',item:q.id,flag:'不熟'})">标记不熟</button>
 <button v-if="a.finished" @click="s.open(q.id,'again')">重新练习</button></div>
+<div class="row wrap" v-if="excerpts.length"><small>这道题的摘录</small><button class="plain" v-for="note in excerpts" @click="s.note(note.id)">{{note.title}}</button></div>
 </article>
 <Following v-if="continuous&&!review&&!readonly" v-for="(other,i) in list.slice(idx+1)" :key="other.id" :item="other" :number="idx+i+2"/>
 </div>
@@ -119,5 +122,5 @@ async function resume(){
 <small class="foot" v-else-if="!o.provider||!o.ai">AI 导师暂未开启</small>
 </template></aside>
 </div>
-<div v-else class="notepad"><Ink infinite label="画布" :key="copy" :paper="draft.main" :locked="readonly" @change="update('main',$event)"/></div>
+<Notebook v-else :key="copy" :paper="draft.main" :locked="!!readonly"/>
 </section></template>

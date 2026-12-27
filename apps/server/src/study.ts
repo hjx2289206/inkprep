@@ -1,3 +1,4 @@
+import { book, notebooks, page } from "./notebooks";
 import { diagnose, summarize } from "./steps";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual as same } from "node:util";
@@ -14,9 +15,12 @@ export const day = 86400000;
 export type Profile = Pick<
   Overview,
   "goals" | "last" | "due" | "flags" | "minutes" | "plan" | "ai" | "dismissed"
-> & { planDay: string };
+> & { planDay: string; books?: Overview["books"] };
 // 概览不携带原稿、转换稿、提示和诊断原文。
-type SheetHeader = Pick<Sheet, "id" | "revision" | "book" | "title"> & {
+type SheetHeader = Pick<
+  Sheet,
+  "id" | "revision" | "book" | "title" | "bookId" | "updated" | "source"
+> & {
   attempt?: Omit<Attempt, "hints" | "feedback">;
 };
 export type State = {
@@ -59,7 +63,10 @@ export function lookup(s: State, id: string) {
   const x = s.sheets.find((x) => x.id === id);
   if (!x || !("draft" in x)) throw new Problem("无法访问这份记录", 403);
   const a = x.attempt;
-  if (a && active(s, a.item) && active(s, a.item) !== x)
+  if (
+    (a && active(s, a.item) && active(s, a.item) !== x) ||
+    (x.source && active(s, x.source.item))
+  )
     throw new Problem("正在独立复测，请先继续复测或转为练习", 409);
   return x;
 }
@@ -79,11 +86,15 @@ export function view(s: State, time: number, id?: string): View {
     const { hints, feedback, ...a } = x.attempt;
     return [{ ...a, revision: x.revision }];
   });
+  const books = notebooks(s);
   const pages = s.sheets
-    .filter((x) => x.book)
+    .filter((x) => x.book && (!x.source || !inReview.has(x.source.item)))
     .map((x) => ({
       id: x.id,
       book: x.book!,
+      bookId: x.bookId ?? books.find((b) => b.title === x.book)!.id,
+      updated: x.updated,
+      source: x.source,
       title: x.title!,
       revision: x.revision,
     }));
@@ -106,6 +117,7 @@ export function view(s: State, time: number, id?: string): View {
     now: time,
     history,
     pages,
+    books,
   };
   const sheet = id ? lookup(s, id) : undefined;
   if (sheet?.attempt?.finished)
@@ -180,23 +192,32 @@ export function apply(
   const p = s.profile;
   const schedule = (item: string, base = now) =>
     (p.due[item] = Math.max(p.due[item] || 0, base + day));
+  function viewed(item: string) {
+    if (p.due[item]) schedule(item);
+    const current = s.sheets.findLast(
+      (v) =>
+        v.attempt?.item === item && !v.attempt.finished && !v.attempt.parked,
+    )?.attempt;
+    if (current && !current.assisted) {
+      current.assisted = true;
+      current.help++;
+    }
+  }
   const toggle = (arr: string[], name: string) =>
     arr.includes(name) ? arr.filter((x) => x !== name) : [...arr, name];
   switch (act.type) {
     case "open":
       return { id: start(s, act, now).id };
-    case "page": {
-      if (!s.email) throw new Problem("登录后可以建笔记", 403);
-      const id = randomUUID();
-      s.sheets.push({
-        id,
-        book: act.book,
-        title: act.title,
-        draft: empty(),
-        copies: [],
-        revision: 0,
-      });
-      return { id };
+    case "book":
+      book(s, act.title);
+      return {};
+    case "page":
+      return page(s, act, now);
+    case "excerpt": {
+      const x = lookup(s, act.id);
+      if (x.attempt?.finished && !receipt)
+        throw new Problem("请重新打开这份作答", 409);
+      return page(s, act, now, x);
     }
     case "goal":
       if (!p.goals.includes(act.name)) p.goals.push(act.name);
@@ -254,6 +275,15 @@ export function apply(
     }
   }
   const selected = s.sheets.find((v) => v.id === act.id);
+  if (
+    act.type === "save" &&
+    selected?.source &&
+    "draft" in selected &&
+    active(s, selected.source.item)
+  ) {
+    storeCopy(selected, act.draft);
+    return { conflict: true };
+  }
   if (act.type === "save" && selected?.attempt && "draft" in selected) {
     const review = active(s, selected.attempt.item);
     if ((review && review !== selected) || selected.attempt.parked) {
@@ -277,6 +307,7 @@ export function apply(
       return a?.finished ? { conflict: true } : { id, conflict: true };
     }
     if (act.type === "save") {
+      if (x.book) x.updated = now;
       if (a?.finished && x.draft.answer !== act.draft.answer)
         throw new Problem("交卷后请在原稿上订正", 409);
       x.draft = act.draft;
@@ -284,19 +315,19 @@ export function apply(
       return { id };
     }
   }
+  if (act.type === "note") {
+    if (!x.book) throw new Problem("找不到这页笔记", 403);
+    if (x.source && !receipt) {
+      const origin = s.sheets.find((y) => y.id === x.source!.attempt)?.attempt;
+      if (origin?.finished || origin?.parked) viewed(x.source.item);
+    }
+    return { id };
+  }
   if (!a) throw new Problem("请先打开练习");
   const q = question(a.item);
   if (act.type === "history") {
     if (!a.finished && !a.parked) throw new Problem("尚未交卷");
-    if (p.due[a.item]) schedule(a.item);
-    const current = s.sheets.findLast(
-      (v) =>
-        v.attempt?.item === a.item && !v.attempt.finished && !v.attempt.parked,
-    )?.attempt;
-    if (current && !current.assisted) {
-      current.assisted = true;
-      current.help++;
-    }
+    viewed(a.item);
     return { id };
   }
   if (act.type === "withdraw") {

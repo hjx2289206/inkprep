@@ -103,6 +103,13 @@ export type Attempt = {
   assisted: boolean;
   feedback: Feedback[];
 };
+export type Notebook = { id: string; title: string };
+export type NoteSource = {
+  attempt: string;
+  item: string;
+  area: "annotation" | "main" | "scratch";
+  revision: number;
+};
 export type Sheet = {
   id: string;
   revision: number;
@@ -114,6 +121,9 @@ export type Sheet = {
   solutionFormula?: string;
   receipt?: string;
   book?: string;
+  bookId?: string;
+  updated?: number;
+  source?: NoteSource;
   title?: string;
 };
 export type Overview = {
@@ -123,7 +133,16 @@ export type Overview = {
   goals: string[];
   last: string;
   items: Item[];
-  pages: { id: string; title: string; book: string; revision: number }[];
+  books: Notebook[];
+  pages: {
+    id: string;
+    title: string;
+    book: string;
+    bookId: string;
+    revision: number;
+    updated?: number;
+    source?: NoteSource;
+  }[];
   history: (Omit<Attempt, "hints" | "feedback"> & { revision: number })[];
   due: Record<string, number>;
   flags: Record<string, string[]>;
@@ -169,7 +188,17 @@ export const actions = z.discriminatedUnion("type", [
     transcript: z.string().trim().min(1).max(500),
     detail: z.boolean(),
   }),
+  z.object({ type: z.literal("book"), title: name }),
   z.object({ type: z.literal("page"), book: name, title: name }),
+  z.object({ type: z.literal("note"), id }),
+  z.object({
+    type: z.literal("excerpt"),
+    ...ref,
+    area: z.enum(["main", "annotation", "scratch"]),
+    book: name,
+    title: name,
+    source: z.array(id).min(1),
+  }),
   z.object({ type: z.literal("goal"), name }),
   z.object({ type: z.literal("minutes"), value: z.int().min(0).max(1440) }),
   z.object({ type: z.literal("plan"), item, include: z.boolean() }),

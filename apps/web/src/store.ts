@@ -337,12 +337,23 @@ export const useStudy = defineStore("study", () => {
     return true;
   }
   async function note(id: string) {
-    if (!(await flush())) return;
-    try {
-      display(await api("today?id=" + id), true);
-    } catch (e) {
-      error(e);
+    const o = overview.value!;
+    const source = o.pages.find((x) => x.id === id)?.source;
+    if (source) {
+      const original = o.history.find((x) => x.id === source.attempt);
+      const studying = o.history.some(
+        (a) => a.item === source.item && !a.finished && !a.parked,
+      );
+      if (
+        (original?.finished || original?.parked) &&
+        (o.due[source.item] || studying) &&
+        !confirm(
+          "这页摘录包含旧解法。打开会影响独立作答，待复测的题将重新计时。继续查看？",
+        )
+      )
+        return;
     }
+    return run({ type: "note", id }, true);
   }
 
   async function enter(id: string, shared: boolean) {
@@ -449,12 +460,18 @@ export const useStudy = defineStore("study", () => {
       const a = v.overview.history.find((a) => a.id === x.id);
       const current = a ?? v.overview.pages.find((p) => p.id === x.id);
       if (!current || a?.finished || a?.parked) {
-        closeSheet("进展");
+        closeSheet(x.book ? "资料库" : "进展");
         return;
       }
       if (current.revision === x.revision && a?.help === x.attempt?.help)
         return;
-      const fresh = await api("today?id=" + x.id);
+      const fresh = x.source
+        ? await api("study", {
+            op: uid(),
+            receipt: x.receipt,
+            action: { type: "note", id: x.id },
+          })
+        : await api("today?id=" + x.id);
       if (!queue.size && !busy.value && sheet.value === x) display(fresh);
     } catch (e) {
       if ((e as ApiError).status === 409) closeSheet("进展");

@@ -175,7 +175,7 @@ export function models(sql: DB, engines: Engines, clock: () => number) {
     return sql.begin(async (tx) => {
       const { s, locked } = await load(tx, who, clock(), p.id);
       const { x } = validate(s, locked, p, engines);
-      if (x.attempt?.finished) {
+      if (x.attempt?.finished || x.source) {
         if (!p.receipt) deny();
         await findReceipt(tx, who.user, x.id, p.receipt);
       }

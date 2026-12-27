@@ -4,6 +4,7 @@ import {Undo2,Redo2,PenLine,Highlighter,Eraser,Lasso,Hand,Trash2,Plus,Minus,Grip
 import {blank,type Paper,type Point,type Stroke,type Block} from '@inkprep/contracts'
 import {uid,clone,useStudy} from './store'
 import ModelAction from './ModelAction.vue'
+import NewPage from './NewPage.vue'
 import {math,validFormula} from './math'
 import {bounds,clamp,touchesStroke} from './inkGeometry'
 const props=defineProps<{paper:Paper;area?:'annotation'|'main'|'scratch';infinite?:boolean;fixed?:boolean;locked?:boolean;label:string;diagnostic?:boolean;related?:boolean}>()
@@ -198,19 +199,19 @@ function shift(e:PointerEvent,b:Block){
  block.y=props.infinite?y-offset[1]:clamp(y-offset[1],current.value.height-el.offsetHeight)
 }
 let initial=true
-const observer=new ResizeObserver(([entry])=>{
- const {width,height}=entry.contentRect
+function measure({width,height}:{width:number;height:number}){
  if(width<48||height<48)return
  if(!initial&&props.infinite)origin.value=[origin.value[0]+(w.value-width)/zoom.value/2,origin.value[1]+(h.value-height)/zoom.value/2]
  w.value=width;h.value=height;mobile.value=matchMedia('(max-width: 600px)').matches
  if(initial&&props.infinite)fit()
  initial=false
-})
-onMounted(()=>observer.observe(frame.value!))
+}
+const observer=new ResizeObserver(([entry])=>measure(entry.contentRect))
+onMounted(()=>{measure(frame.value!.getBoundingClientRect());observer.observe(frame.value!)})
 onUnmounted(()=>observer.disconnect())
-const converting=ref(false)
+const converting=ref(false),excerpt=ref(false)
 watch(tool,()=>expanded.value=false)
-watch(()=>paper.value.selection.join(),()=>converting.value=false)
+watch(()=>paper.value.selection.join(),()=>{converting.value=false;excerpt.value=false})
 </script>
 <template>
 <div class="ink" :class="{slack:!fixed&&!infinite&&!shown.auto}">
@@ -232,7 +233,8 @@ watch(()=>paper.value.selection.join(),()=>converting.value=false)
 </template>
 <div class="zoomTools" v-if="infinite"><button aria-label="缩小" @click="scale(.8)"><Minus/></button>{{Math.round(zoom*100)}}%<button aria-label="放大" @click="scale(1.25)"><Plus/></button><button aria-label="显示全部" title="显示全部" @click="fit"><Maximize/></button><button aria-label="回到原点" @click="zoom=1;origin=[0,0]"><LocateFixed/></button></div>
 </div>
-<div class="row wrap selectActions" v-if="(!read||inspect)&&selected.length"><span>已圈选 {{selected.length}} 笔</span><button v-if="!read&&!related&&!(s.sheet?.attempt?.mode==='review'&&!s.sheet.attempt.finished)" @click="converting=!converting"><ScanText/>转换</button><button v-if="diagnostic" @click="emit('diagnose')">检查这一步</button><button @click="inspect?emit('change',{...paper,selection:[]}):change({...paper,selection:[]})">取消圈选</button></div>
+<div class="row wrap selectActions" v-if="(!read||inspect)&&selected.length"><span>已圈选 {{selected.length}} 笔</span><button v-if="!read&&!related&&!(s.sheet?.attempt?.mode==='review'&&!s.sheet.attempt.finished)" @click="converting=!converting"><ScanText/>转换</button><button v-if="!read&&!related&&!s.guest&&area&&s.sheet?.attempt&&(s.sheet.attempt.mode!=='review'||s.sheet.attempt.finished)" @click="excerpt=!excerpt">{{excerpt?'取消摘录':'摘录到笔记'}}</button><button v-if="diagnostic" @click="emit('diagnose')">检查这一步</button><button @click="inspect?emit('change',{...paper,selection:[]}):change({...paper,selection:[]})">取消圈选</button></div>
+<NewPage v-if="excerpt" class="note" :area="area"/>
 <div class="row wrap" :class="{note:converting}" v-if="!related&&!read&&!(s.sheet?.attempt?.mode==='review'&&!s.sheet.attempt.finished)">
 <ModelAction purpose="text" :area="area" :hidden="!converting" label="转换中英文" @result="add('text',$event)"/>
 <ModelAction purpose="latex" :area="area" :hidden="!converting" label="转换公式" @result="add('latex',$event)"/>

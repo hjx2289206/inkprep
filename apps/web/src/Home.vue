@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { Plus, NotebookPen, ChevronRight, Sparkles } from "lucide-vue-next";
+import Library from "./Library.vue";
+import { ChevronRight, Sparkles } from "lucide-vue-next";
 import Today from "./Today.vue";
 import Records from "./Records.vue";
 import { useLearning } from "./learning";
@@ -16,12 +17,7 @@ const {
   index,
   focus,
 } = useLearning();
-const goal = ref(""),
-  book = ref(""),
-  title = ref("");
-async function newPage() {
-  await s.run({ type: "page", book: book.value, title: title.value }, true);
-}
+const goal = ref("");
 </script>
 <template>
   <Today v-if="s.page === '今日'" />
@@ -107,42 +103,7 @@ async function newPage() {
         </form>
       </section>
     </template>
-    <template v-if="s.page === '资料库'">
-      <section v-if="s.guest" class="card">
-        登录后可创建笔记本。 <button @click="s.auth = '登录'">登录</button>
-      </section>
-      <template v-else
-        ><section class="card">
-          <h3>新建笔记页</h3>
-          <form class="row wrap" @submit.prevent="newPage">
-            <input
-              v-model.trim="book"
-              placeholder="选择或填写笔记本名称"
-              required
-              list="books"
-              maxlength="60"
-            /><datalist id="books">
-              <option v-for="b in new Set(o.pages.map((x) => x.book))">
-                {{ b }}
-              </option></datalist
-            ><input
-              v-model.trim="title"
-              placeholder="页标题"
-              maxlength="60"
-              required
-            /><button class="primary"><Plus />新建画布</button>
-          </form>
-        </section>
-        <section class="card" v-for="b in new Set(o.pages.map((x) => x.book))">
-          <h3><NotebookPen />{{ b }}</h3>
-          <button
-            class="line"
-            v-for="p in o.pages.filter((p) => p.book === b)"
-            @click="s.note(p.id)"
-          >
-            {{ p.title }}<ChevronRight class="right" />
-          </button></section></template
-    ></template>
+    <Library v-if="s.page === '资料库'" />
     <Records v-if="s.page === '复习' || s.page === '进展'" />
     <section v-if="s.page === 'AI 导师'" class="card">
       <h3 class="purple"><Sparkles />题旁辅导</h3>

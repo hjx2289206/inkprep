@@ -264,7 +264,10 @@ function start(id: string) {
       <p v-if="s.guest">登录后可保存笔记，换设备接着写。</p>
       <p v-else-if="!o.pages.length">把常用公式和推导记在一起。</p>
       <button
-        v-for="p in o.pages.slice(-2).reverse()"
+        v-for="p in [...o.pages]
+          .reverse()
+          .sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
+          .slice(0, 2)"
         :key="p.id"
         class="line"
         @click="s.note(p.id)"
