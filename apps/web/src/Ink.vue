@@ -227,7 +227,7 @@ watch(tool,()=>expanded.value=false)
 watch(()=>paper.value.selection.join(),()=>{converting.value=false;excerpt.value=false})
 </script>
 <template>
-<div class="ink" :class="{slack:!fixed&&!infinite&&!shown.auto}">
+<div class="ink" :class="{questionInk:fixed,slack:!fixed&&!infinite&&!shown.auto}">
 <div v-if="inspect" class="tools"><button class="on" aria-label="圈选"><Lasso/></button><small>圈选原稿上的步骤进行复核</small></div>
 <div v-if="!read||infinite" class="tools" :class="{compact}">
 <strong>{{label}}</strong>

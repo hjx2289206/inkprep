@@ -846,3 +846,29 @@ test('改写转写后丢弃迟到意见，重开也不计核对（模拟）',asy
  await click(p,'提交本题')
  await expect(p.getByRole('heading',{name:'已交卷'})).toBeVisible()
 })
+test('横屏题面留出书写空间，题面批注与分母一起缩放',async({page:p})=>{
+ await p.setViewportSize({width:960,height:700})
+ await login(p);await click(p,'开始练习');await click(p,'下一题')
+ const ink=p.locator('svg[aria-label=草稿纸]')
+ const room=async()=>(await p.locator('.submit').boundingBox())!.y-(await ink.boundingBox())!.y
+ await expect.poll(room).toBeGreaterThan(200)
+ await click(p,'题面批注')
+ const denominator=p.locator('.prompt .katex-html .mfrac .vlist > span').first()
+ const center=async()=>{
+  const b=(await denominator.boundingBox())!
+  return [b.x+b.width/2,b.y+b.height/2] as const
+ }
+ await p.mouse.click(...await center())
+ const dot=p.locator('svg[aria-label=题面] path')
+ const distance=async()=>{
+  const [x,y]=await center()
+  const b=(await dot.boundingBox())!
+  return Math.hypot(b.x+b.width/2-x,b.y+b.height/2-y)
+ }
+ await expect.poll(distance).toBeLessThan(2)
+ for(const [width,height] of [[1440,900],[820,1180],[390,844]]){
+  await p.setViewportSize({width,height})
+  await expect.poll(distance).toBeLessThan(2)
+  expect(await p.evaluate(()=>document.documentElement.scrollWidth)).toBe(width)
+ }
+})
