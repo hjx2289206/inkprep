@@ -430,3 +430,51 @@ test("连续书写时模拟在前面插入例题，重新进题后批注仍跟�
   await expect(p.locator(".questionRow")).toContainText("第 3 题");
   await expect(p.locator("svg[aria-label=题面] path")).toHaveAttribute("d", before!);
 });
+
+test("点 B 后圈 C 不会改选，跨端对齐，复测从空白选项开始", async ({ page: p, browser }) => {
+  const email = await login(p);
+  await p.setViewportSize({ width: 960, height: 700 });
+  await click(p, "开始练习");
+  await click(p, "下一题");
+  await click(p, "B 2");
+  await click(p, "题面批注");
+  const cell = p.locator(".choices button").nth(2);
+  await expect(cell).toBeDisabled();
+  const b = (await cell.boundingBox())!;
+  const x = b.x + b.width / 2,
+    y = b.y + b.height / 2;
+  await p.mouse.move(x + 42, y);
+  await p.mouse.down();
+  for (let i = 1; i <= 24; i++)
+    await p.mouse.move(x + 42 * Math.cos((i * Math.PI) / 12), y + 22 * Math.sin((i * Math.PI) / 12));
+  await p.mouse.up();
+  const path = p.locator("svg[aria-label=题面] path");
+  const d = await path.getAttribute("d");
+  await click(p, "完成批注");
+  await expect(p.locator(".choices .selected")).toContainText("B");
+  await expect(p.getByText("已保存")).toBeVisible();
+  const phone = await newDevice(browser, true);
+  await login(phone, email, false);
+  await click(phone, "继续练习");
+  const restored = phone.locator("svg[aria-label=题面] path");
+  await expect(restored).toHaveAttribute("d", d!);
+  await expect(phone.locator(".choices .selected")).toContainText("B");
+  const circle = (await restored.boundingBox())!;
+  const target = (await phone.locator(".choices button").nth(2).boundingBox())!;
+  expect(Math.abs(circle.x + circle.width / 2 - target.x - target.width / 2)).toBeLessThan(2);
+  expect(Math.abs(circle.y + circle.height / 2 - target.y - target.height / 2)).toBeLessThan(2);
+  await phone.screenshot({ path: "test-results/choice.png" });
+  await click(phone, "提交本题");
+  await expect(phone.getByRole("heading", { name: "再想一想" })).toBeVisible();
+  await clock(p, monday + 86400000);
+  await click(phone, "关闭辅导");
+  await click(phone, "返回");
+  await click(phone, "开始复测");
+  await expect(phone.locator(".crumb")).toContainText("独立复测");
+  await expect(phone.locator(".choices .selected")).toHaveCount(0);
+  await expect(restored).toHaveCount(0);
+  await click(phone, "C 4");
+  await click(phone, "提交本题");
+  await expect(phone.getByRole("heading", { name: "答对了" })).toBeVisible();
+  await phone.close();
+});

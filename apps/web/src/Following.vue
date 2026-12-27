@@ -2,6 +2,7 @@
 import { computed, watch } from "vue";
 import type { Item, Paper } from "@inkprep/contracts";
 import Ink from "./Ink.vue";
+import QuestionFace from "./QuestionFace.vue";
 import { math } from "./math";
 import { useStudy } from "./store";
 const props = defineProps<{ item: Item; number: number }>();
@@ -64,19 +65,15 @@ function update(area: "main" | "annotation", paper: Paper) {
       </button>
     </div>
     <template v-if="sheet" :key="sheet.id + (s.editions[sheet.id] ?? 0)">
-      <Ink
-        fixed
-        related
-        label="题面批注"
+      <QuestionFace
+        :item="item"
         :paper="sheet.draft.annotation"
+        :answer="sheet.draft.answer"
+        related
+        annotating
+        locked
         @change="update('annotation', $event)"
-        v-slot="{ scale }"
-      >
-        <div class="prompt" :style="{ transform: 'scale(' + scale + ')' }">
-          <h2>{{ item.title }}</h2>
-          <div v-html="math(item.formula)" />
-        </div>
-      </Ink>
+      />
       <Ink
         related
         :label="'第 ' + number + ' 题演算区'"

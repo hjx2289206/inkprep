@@ -134,7 +134,7 @@ export function view(s: State, time: number, id?: string): View {
 function start(s: State, act: Extract<Action, { type: "open" }>, now: number) {
   const { item, mode } = act,
     p = s.profile;
-  question(item);
+  const q = question(item);
   p.last = item;
   const rounds = s.sheets.filter((x) => x.attempt?.item === item);
   const review = active(s, item);
@@ -160,7 +160,7 @@ function start(s: State, act: Extract<Action, { type: "open" }>, now: number) {
     assisted: false,
     feedback: [],
   };
-  const sheet = { id, revision: 0, draft: empty(), copies: [], attempt };
+  const sheet = { id, revision: 0, draft: empty(q.kind), copies: [], attempt };
   s.sheets.push(sheet);
   return sheet;
 }

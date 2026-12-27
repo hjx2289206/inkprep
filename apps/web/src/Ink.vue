@@ -508,6 +508,7 @@ watch(
         ref="svg"
         :viewBox="view.join(' ')"
         :style="{
+          pointerEvents: fixed && read ? 'none' : undefined,
           touchAction: infinite || inspect || !read ? 'none' : 'pan-y',
           cursor: tool === 4 || (infinite && read) ? 'grab' : undefined,
         }"

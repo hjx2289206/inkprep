@@ -16,6 +16,7 @@ import Hints from "./Hints.vue";
 import StepNotes from "./StepNotes.vue";
 import Following from "./Following.vue";
 import Ink from "./Ink.vue";
+import QuestionFace from "./QuestionFace.vue";
 import { math } from "./math";
 import ModelAction from "./ModelAction.vue";
 import { useStudy } from "./store";
@@ -165,8 +166,8 @@ async function resume() {
             >
               <Bookmark :fill="flags.includes('收藏') ? 'currentColor' : 'none'" />
             </button>
-            <button class="plain" @click="annotate = !annotate">
-              {{ annotate ? "收起工具" : "题面批注" }}
+            <button v-if="!readonly" class="plain" :aria-pressed="annotate" @click="annotate = !annotate">
+              {{ annotate ? "完成批注" : "题面批注" }}
             </button>
             <button
               v-if="!panel && !a.parked"
@@ -177,34 +178,19 @@ async function resume() {
               辅导
             </button>
           </div>
-          <Ink
+          <QuestionFace
             :key="edition"
-            area="annotation"
+            :item="q"
             :paper="draft.annotation"
-            fixed
-            :locked="!annotate || readonly"
-            label="题面"
+            :answer="draft.answer"
+            :annotating="annotate && !readonly"
+            :locked="!!a.finished || readonly"
             @change="update('annotation', $event)"
-            v-slot="{ scale }"
-          >
-            <div class="prompt" :style="{ transform: 'scale(' + scale + ')' }">
-              <h2>{{ q.title }}</h2>
-              <div v-html="math(q.formula)" />
-            </div>
-          </Ink>
-          <div v-if="q.kind === 'choice'" class="row wrap answers">
-            <button
-              v-for="(option, i) in q.options"
-              :disabled="!!a.finished || readonly"
-              :class="{ selected: draft.answer === 'ABCD'[i] }"
-              @click="
-                draft.answer = 'ABCD'[i];
-                s.changed();
-              "
-            >
-              {{ "ABCD"[i] }}　{{ option }}
-            </button>
-          </div>
+            @answer="
+              draft.answer = $event;
+              s.changed();
+            "
+          />
           <div v-if="q.kind === 'written'" class="row wrap answers">
             <button @click="layer = 'main'" :class="{ selected: layer === 'main' }">作答区</button>
             <button @click="layer = 'scratch'" :class="{ selected: layer === 'scratch' }">草稿区</button>

@@ -1,4 +1,4 @@
-import type { Draft, Paper } from "./index";
+import type { Draft, Paper, Item } from "./index";
 
 export function blank(height = 600): Paper {
   return {
@@ -10,10 +10,11 @@ export function blank(height = 600): Paper {
     auto: true,
   };
 }
-export function empty(): Draft {
+export const choiceHeight = 264;
+export function empty(kind?: Item["kind"]): Draft {
   return {
     main: blank(),
-    annotation: blank(200),
+    annotation: blank(kind === "choice" ? choiceHeight : 200),
     scratch: blank(),
     answer: "",
   };
