@@ -1,1 +1,1 @@
-export {default as serve} from '@fastify/static'
+export { default as serve } from "@fastify/static";

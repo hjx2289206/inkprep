@@ -70,17 +70,11 @@ async function check(detail: boolean) {
     />
     <template v-if="diagnosing">
       <textarea v-model="text" maxlength="300" placeholder="输入推导步骤" />
-      <small>{{
-        a.finished
-          ? "只更新这一步的核对记录。"
-          : "核对会留下记录，查看具体纠错会计为受助。"
-      }}</small>
-      <button :disabled="!text.trim() || s.offline" @click="check(false)">
-        确认并核对正误
-      </button>
-      <button :disabled="!text.trim() || s.offline" @click="check(true)">
-        确认并查看纠错
-      </button>
+      <small>
+        {{ a.finished ? "只更新这一步的核对记录。" : "核对会留下记录，查看具体纠错会计为受助。" }}
+      </small>
+      <button :disabled="!text.trim() || s.offline" @click="check(false)">确认并核对正误</button>
+      <button :disabled="!text.trim() || s.offline" @click="check(true)">确认并查看纠错</button>
     </template>
     <ModelAction
       :hidden="!diagnosing"
@@ -90,19 +84,10 @@ async function check(detail: boolean) {
       :text="text"
       @result="emit('close')"
     />
-    <button v-if="diagnosing" class="plain" @click="emit('close')">
-      取消核对
-    </button>
+    <button v-if="diagnosing" class="plain" @click="emit('close')">取消核对</button>
   </div>
-  <div
-    class="note"
-    v-for="f in [...a.feedback].reverse()"
-    :key="f.id ?? f.time"
-  >
-    <small
-      >{{ f.stage }} ·
-      {{ f.origin === "model" ? "AI 核对意见" : "步骤核对" }}</small
-    >
+  <div class="note" v-for="f in [...a.feedback].reverse()" :key="f.id ?? f.time">
+    <small>{{ f.stage }} · {{ f.origin === "model" ? "AI 核对意见" : "步骤核对" }}</small>
     <p>{{ f.transcript }}</p>
     <small v-if="f.withdrawn">已标记不适用</small>
     <template v-else>

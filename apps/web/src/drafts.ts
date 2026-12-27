@@ -10,9 +10,7 @@ export function useDrafts() {
   const saved = shallowReactive(new Map<string, string>());
   const failed = shallowReactive(new Set<string>());
   const warning = ref("");
-  const secure = computed(
-    () => queue.size > 0 && [...queue].every(([k, v]) => saved.get(k) === v.op),
-  );
+  const secure = computed(() => queue.size > 0 && [...queue].every(([k, v]) => saved.get(k) === v.op));
   let writing = Promise.resolve(),
     epoch = 0,
     local = false;
@@ -43,8 +41,7 @@ export function useDrafts() {
         saved.set(String(key), values[i].op);
       });
     } catch {
-      if (session === epoch)
-        warning.value = "暂时无法读取本机草稿，请保持联网。";
+      if (session === epoch) warning.value = "暂时无法读取本机草稿，请保持联网。";
     }
   }
 

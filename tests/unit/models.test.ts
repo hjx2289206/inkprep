@@ -3,13 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID as id } from "node:crypto";
 import { app } from "../../apps/server/src/app";
 import { connect } from "../../apps/server/src/db";
-import {
-  empty,
-  type Action,
-  type Permission,
-  type View,
-  type Stroke,
-} from "../../packages/contracts/src";
+import { empty, type Action, type Permission, type View, type Stroke } from "../../packages/contracts/src";
 
 const sql = connect("inkprep_test");
 const batch = id();
@@ -76,8 +70,7 @@ async function client() {
     return result;
   }
   const page = id(),
-    sheet = (await study({ type: "open", item: "sine.v1", mode: "practice" }))
-      .sheet!;
+    sheet = (await study({ type: "open", item: "sine.v1", mode: "practice" })).sheet!;
   const draft = empty(),
     source = [id()];
   draft.main.strokes = [source[0], id()].map((k) => ({
@@ -231,8 +224,7 @@ test("撤销中的回复丢弃，重启和超时均不再发起同一请求", as
   await api.close();
   api = await app(sql, Date.now, engines);
   await send(retry, { op }, 409);
-  const [row] =
-    await sql`select state from model_calls where owner=${user} and op=${op}`;
+  const [row] = await sql`select state from model_calls where owner=${user} and op=${op}`;
   assert.equal(row.state, "unknown");
   assert.equal(ink.length, count);
   next = async () => "OK";

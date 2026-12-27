@@ -27,22 +27,12 @@ export function touchesStroke([x, y]: Point, line: Stroke, radius: number) {
     const [x0, y0] = points[i - 1] ?? points[0];
     const a = x1 - x0,
       b = y1 - y0;
-    const t =
-      a || b
-        ? Math.max(
-            0,
-            Math.min(1, ((x - x0) * a + (y - y0) * b) / (a * a + b * b)),
-          )
-        : 0;
+    const t = a || b ? Math.max(0, Math.min(1, ((x - x0) * a + (y - y0) * b) / (a * a + b * b))) : 0;
     return Math.hypot(x - (x0 + t * a), y - (y0 + t * b)) <= distance;
   });
 }
 
-export function bounds(
-  lines: Stroke[],
-  objects: Paper["objects"] = [],
-  sizes: HTMLElement[] = [],
-) {
+export function bounds(lines: Stroke[], objects: Paper["objects"] = [], sizes: HTMLElement[] = []) {
   let left = Infinity,
     top = Infinity,
     right = -Infinity,
@@ -54,12 +44,8 @@ export function bounds(
     bottom = Math.max(bottom, y + h);
   }
   for (const line of lines) for (const [x, y] of line.points) visit(x, y);
-  objects.forEach((b, i) =>
-    visit(b.x, b.y, sizes[i]?.offsetWidth ?? 130, sizes[i]?.offsetHeight ?? 60),
-  );
-  return left === Infinity
-    ? null
-    : { left, top, right, bottom, width: right - left, height: bottom - top };
+  objects.forEach((b, i) => visit(b.x, b.y, sizes[i]?.offsetWidth ?? 130, sizes[i]?.offsetHeight ?? 60));
+  return left === Infinity ? null : { left, top, right, bottom, width: right - left, height: bottom - top };
 }
 
 export function clamp(n: number, max: number) {

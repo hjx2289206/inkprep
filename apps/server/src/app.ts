@@ -12,12 +12,7 @@ import { models, type Engines } from "./models";
 import { initial } from "./study";
 const derive = promisify(scrypt);
 const uuid = z.uuid();
-export async function app(
-  sql: DB,
-  clock = Date.now,
-  engines: Engines = {},
-  loginLimit = 25,
-) {
+export async function app(sql: DB, clock = Date.now, engines: Engines = {}, loginLimit = 25) {
   await migrate(sql);
   const api = Fastify({ bodyLimit: 8388608 });
   const db = repository(sql);
@@ -47,17 +42,14 @@ export async function app(
       throw new Problem("请从学习页打开", 403);
   });
   api.setErrorHandler((error, req, res) => {
-    if (error instanceof Problem)
-      return res.code(error.statusCode).send({ error: error.message });
+    if (error instanceof Problem) return res.code(error.statusCode).send({ error: error.message });
     if (error instanceof z.ZodError)
-      return res
-        .code(422)
-        .send({
-          error:
-            req.url === "/api/sessions"
-              ? "请检查邮箱和密码，密码至少 8 位"
-              : "这次修改没有保存，请检查内容后重试",
-        });
+      return res.code(422).send({
+        error:
+          req.url === "/api/sessions"
+            ? "请检查邮箱和密码，密码至少 8 位"
+            : "这次修改没有保存，请检查内容后重试",
+      });
     const status = (error as { statusCode?: number }).statusCode ?? 500;
     if (status === 500)
       console.error(
@@ -87,9 +79,7 @@ export async function app(
   api.post("/api/guest", limit, async () => guest.start(clock()));
   api.post("/api/guest/study", async (req) => guest.run(clock(), req.body));
   api.post("/api/sessions", limit, async (req, res) => {
-    const { email, password, zone, register, publicDevice } = credentials.parse(
-      req.body,
-    );
+    const { email, password, zone, register, publicDevice } = credentials.parse(req.body);
     try {
       new Intl.DateTimeFormat("zh", { timeZone: zone });
     } catch {
@@ -104,10 +94,7 @@ export async function app(
         await sql`insert into users(id,email,pass,zone,profile) values(${randomUUID()},${email},${salt + ":" + key.toString("hex")},${zone},${sql.json(initial())}) on conflict do nothing returning id`;
       if (!created) throw new Problem("邮箱已注册，请登录", 409);
       user = created.id;
-    } else if (
-      !account ||
-      !timingSafeEqual(key, Buffer.from(account.pass.split(":")[1], "hex"))
-    )
+    } else if (!account || !timingSafeEqual(key, Buffer.from(account.pass.split(":")[1], "hex")))
       throw new Problem("邮箱或密码不正确", 401);
     const secret = randomBytes(32).toString("hex");
     await model.revoke({ token: token(req), user: "" });
@@ -137,12 +124,7 @@ export async function app(
     };
   });
   api.get("/api/today", (req) =>
-    db.run(
-      identity(req),
-      clock(),
-      undefined,
-      z.object({ id: uuid.optional() }).parse(req.query).id,
-    ),
+    db.run(identity(req), clock(), undefined, z.object({ id: uuid.optional() }).parse(req.query).id),
   );
   api.post("/api/study", async (req) => {
     const cmd = request.parse(req.body),
@@ -155,18 +137,11 @@ export async function app(
   api.post("/api/model/confirm", (req) => model.confirm(identity(req), req.body));
   api.post("/api/grants", (req) => model.grant(identity(req), req.body));
   api.delete("/api/grants/:grant", async (req) => {
-    await model.revoke(
-      identity(req),
-      z.object({ grant: uuid }).parse(req.params).grant,
-    );
+    await model.revoke(identity(req), z.object({ grant: uuid }).parse(req.params).grant);
     return { ok: true };
   });
   api.get("/api/status/:op", (req) =>
-    db.status(
-      identity(req),
-      clock(),
-      z.object({ op: uuid }).parse(req.params).op,
-    ),
+    db.status(identity(req), clock(), z.object({ op: uuid }).parse(req.params).op),
   );
   return api;
 }

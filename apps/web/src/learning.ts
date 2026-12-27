@@ -4,17 +4,12 @@ import { useStudy } from "./store";
 
 type RecordItem = Overview["history"][number];
 export const independent = (a: RecordItem) =>
-  !a.assisted &&
-  !a.checked &&
-  !a.uncertain &&
-  !a.seenBeforeSubmission &&
-  !a.skipped;
+  !a.assisted && !a.checked && !a.uncertain && !a.seenBeforeSubmission && !a.skipped;
 export function resultLabel(a: RecordItem) {
   if (a.parked) return "查看草稿";
   if (!a.finished) return a.mode === "review" ? "继续复测" : "继续";
   if (a.skipped) return "不会做";
-  if (a.correct === null)
-    return a.mode === "review" && independent(a) ? "已完成复练" : "已交卷";
+  if (a.correct === null) return a.mode === "review" && independent(a) ? "已完成复练" : "已交卷";
   return a.correct ? "答对" : "答错";
 }
 export function support(a: RecordItem) {
@@ -33,43 +28,26 @@ export function useLearning() {
   const records = (id: string) => o.value.history.filter((x) => x.item === id);
   const done = (id: string) => o.value.completed.includes(id);
   const todayDone = (id: string) => o.value.todayDone.includes(id);
-  const active = (id: string) =>
-    records(id).some((a) => a.mode === "review" && !a.finished);
-  const underway = (id: string) =>
-    records(id).some((a) => !a.finished && !a.parked);
-  const courses = computed(() => [
-    ...new Set(o.value.items.map((i) => i.course)),
-  ]);
+  const active = (id: string) => records(id).some((a) => a.mode === "review" && !a.finished);
+  const underway = (id: string) => records(id).some((a) => !a.finished && !a.parked);
+  const courses = computed(() => [...new Set(o.value.items.map((i) => i.course))]);
   const lessons = (course: string, chapter?: string) =>
-    o.value.items.filter(
-      (x) => x.course === course && (!chapter || chapter === x.chapter),
-    );
-  const chapters = (course: string) => [
-    ...new Set(lessons(course).map((x) => x.chapter)),
-  ];
+    o.value.items.filter((x) => x.course === course && (!chapter || chapter === x.chapter));
+  const chapters = (course: string) => [...new Set(lessons(course).map((x) => x.chapter))];
   function index(id: string) {
     const q = item(id);
     return lessons(q.course, q.chapter).findIndex((x) => x.id === id) + 1;
   }
   const label = (id: string) => item(id).chapter + " · 第 " + index(id) + " 题";
   const minutes = (id: string) => (item(id).kind === "written" ? 10 : 5);
-  const due = computed(() =>
-    Object.keys(o.value.due).sort((a, b) => o.value.due[a] - o.value.due[b]),
-  );
-  const ready = computed(() =>
-    due.value.filter((id) => active(id) || o.value.due[id] <= o.value.now),
-  );
+  const due = computed(() => Object.keys(o.value.due).sort((a, b) => o.value.due[a] - o.value.due[b]));
+  const ready = computed(() => due.value.filter((id) => active(id) || o.value.due[id] <= o.value.now));
   const focus = computed(() => {
     const last = o.value.last;
     if (underway(last)) return last;
     const planned = o.value.plan.find((id) => !todayDone(id) && !active(id));
     const inCourse = lessons(item(last).course).find((q) => !done(q.id));
-    return (
-      planned ??
-      inCourse?.id ??
-      o.value.items.find((q) => !done(q.id))?.id ??
-      last
-    );
+    return planned ?? inCourse?.id ?? o.value.items.find((q) => !done(q.id))?.id ?? last;
   });
   const fmt = (t: number) =>
     new Date(t).toLocaleString("zh-CN", {

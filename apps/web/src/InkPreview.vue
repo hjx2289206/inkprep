@@ -5,9 +5,7 @@ import { bounds } from "./inkGeometry";
 const props = defineProps<{ lines: Stroke[] }>();
 const box = computed(() => {
   const b = bounds(props.lines);
-  return b
-    ? [b.left - 12, b.top - 12, b.width + 24, b.height + 24].join(" ")
-    : "0 0 1 1";
+  return b ? [b.left - 12, b.top - 12, b.width + 24, b.height + 24].join(" ") : "0 0 1 1";
 });
 </script>
 <template>

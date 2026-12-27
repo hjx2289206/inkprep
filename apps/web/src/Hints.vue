@@ -5,9 +5,7 @@ import { math } from "./math";
 import { useStudy } from "./store";
 const s = useStudy();
 const a = computed(() => s.sheet!.attempt!);
-const steps = computed<Hint[]>(() =>
-  a.value.hints.map((h) => (typeof h === "string" ? { text: h } : h)),
-);
+const steps = computed<Hint[]>(() => a.value.hints.map((h) => (typeof h === "string" ? { text: h } : h)));
 const current = computed(() => steps.value.at(-1));
 const count = computed(() => s.item!.hintCount ?? 0);
 const waiting = computed(() => s.hinting.has(a.value.id));
@@ -21,11 +19,7 @@ const waiting = computed(() => s.hinting.has(a.value.id));
       </div>
     </div>
     <p class="lead">{{ current.text }}</p>
-    <div
-      v-if="current.formula"
-      class="equation"
-      v-html="math(current.formula)"
-    />
+    <div v-if="current.formula" class="equation" v-html="math(current.formula)" />
   </template>
   <template v-if="!a.finished">
     <p v-if="!steps.length">看提示后，这次不计为独立完成。</p>
@@ -42,8 +36,9 @@ const waiting = computed(() => s.hinting.has(a.value.id));
     <summary>{{ a.finished ? "已经看过的提示" : "前面的提示" }}</summary>
     <div v-for="(h, i) in a.finished ? steps : steps.slice(0, -1)" :key="i">
       <p>
-        <b class="purple">提示 {{ i + 1 }}</b
-        ><br />{{ h.text }}
+        <b class="purple">提示 {{ i + 1 }}</b>
+        <br />
+        {{ h.text }}
       </p>
       <div class="equation" v-if="h.formula" v-html="math(h.formula)"></div>
     </div>

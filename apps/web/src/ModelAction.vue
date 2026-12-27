@@ -16,19 +16,11 @@ const page = uid(),
   id = s.sheet!.id;
 const step = props.purpose === "transcribe" || props.purpose === "diagnose";
 const content =
-  props.purpose === "tutor"
-    ? "question"
-    : props.purpose === "diagnose"
-      ? "confirmedText"
-      : "strokes";
-const provider = computed(() =>
-  content === "strokes" ? s.overview?.ocr : s.overview?.provider,
-);
+  props.purpose === "tutor" ? "question" : props.purpose === "diagnose" ? "confirmedText" : "strokes";
+const provider = computed(() => (content === "strokes" ? s.overview?.ocr : s.overview?.provider));
 const paper = computed(() => s.sheet?.draft[props.area || "main"]);
 const selected = computed(
-  () =>
-    paper.value?.strokes.filter((l) => paper.value!.selection.includes(l.id)) ||
-    [],
+  () => paper.value?.strokes.filter((l) => paper.value!.selection.includes(l.id)) || [],
 );
 const dialog = ref<HTMLDialogElement>(),
   scope = ref<Permission["scope"]>("once"),
@@ -98,14 +90,25 @@ async function send() {
       grant: grant.value,
     };
     const result = await s.api("model", payload);
-    const current = () => version === epoch && op === result.op &&
-      result.id === s.sheet?.id && s.sheet?.revision === revision && text === props.text;
+    const current = () =>
+      version === epoch &&
+      op === result.op &&
+      result.id === s.sheet?.id &&
+      s.sheet?.revision === revision &&
+      text === props.text;
     if (!current()) return;
     if (purpose === "diagnose") {
       const received = await s.api("model/confirm", payload);
       const attempt = s.sheet?.attempt;
-      if (!current() || received.op !== op || !attempt || attempt.finished ||
-          received.attempt.id !== id || received.attempt.help < attempt.help) return;
+      if (
+        !current() ||
+        received.op !== op ||
+        !attempt ||
+        attempt.finished ||
+        received.attempt.id !== id ||
+        received.attempt.help < attempt.help
+      )
+        return;
       s.sheet!.attempt = received.attempt;
     }
     emit("result", result.text ?? "");
@@ -122,16 +125,14 @@ async function send() {
   }
 }
 watch(provider, revoke);
-watch(() => props.hidden, (hidden) => {
-  if (hidden && (working.value || dialog.value?.open)) void revoke();
-});
 watch(
-  () => [
-    props.text,
-    paper.value?.selection.join(),
-    s.sheet?.revision,
-    s.sheet?.attempt?.finished,
-  ],
+  () => props.hidden,
+  (hidden) => {
+    if (hidden && (working.value || dialog.value?.open)) void revoke();
+  },
+);
+watch(
+  () => [props.text, paper.value?.selection.join(), s.sheet?.revision, s.sheet?.attempt?.finished],
   (now, old) => {
     if (
       now[3] !== old[3] ||
@@ -151,17 +152,15 @@ onBeforeUnmount(() => {
   <template v-if="provider">
     <button
       v-if="!hidden"
-      :disabled="
-        s.offline || working || (content !== 'strokes' && !text?.trim())
-      "
+      :disabled="s.offline || working || (content !== 'strokes' && !text?.trim())"
       @click="open"
     >
       {{ working ? "处理中…" : label }}
     </button>
-    <span class="grant" v-if="grant || working"
-      >{{ label }} · {{ provider }} · {{ scope === "once" ? "仅本次" : reuse }}
-      <button class="plain" @click="revoke">撤回授权</button></span
-    >
+    <span class="grant" v-if="grant || working">
+      {{ label }} · {{ provider }} · {{ scope === "once" ? "仅本次" : reuse }}
+      <button class="plain" @click="revoke">撤回授权</button>
+    </span>
     <dialog ref="dialog" class="card consent" @cancel="revoke">
       <h3>{{ label }}</h3>
       <p>
@@ -176,24 +175,19 @@ onBeforeUnmount(() => {
       <InkPreview v-if="content === 'strokes'" :lines="selected" />
       <blockquote v-else>{{ text }}</blockquote>
       <div v-if="purpose !== 'tutor'" class="row">
-        <label
-          ><input type="radio" v-model="scope" value="once" /> 仅本次</label
-        >
-        <label
-          ><input
-            type="radio"
-            v-model="scope"
-            :value="step ? 'attempt' : 'page'"
-          />
-          {{ reuse }}</label
-        >
+        <label>
+          <input type="radio" v-model="scope" value="once" />
+          仅本次
+        </label>
+        <label>
+          <input type="radio" v-model="scope" :value="step ? 'attempt' : 'page'" />
+          {{ reuse }}
+        </label>
       </div>
-      <small v-if="purpose === 'diagnose'"
-        >获得正误反馈后，记录为核对过步骤。</small
-      >
+      <small v-if="purpose === 'diagnose'">获得正误反馈后，记录为核对过步骤。</small>
       <div class="row">
-        <button @click="revoke">取消</button
-        ><button class="primary" @click="send">确认发送</button>
+        <button @click="revoke">取消</button>
+        <button class="primary" @click="send">确认发送</button>
       </div>
     </dialog>
   </template>

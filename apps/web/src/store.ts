@@ -29,9 +29,7 @@ export const useStudy = defineStore("study", () => {
   const focused = ref(false);
   let origin = { page: "今日", y: 0 };
   const hinting = ref(new Set<string>());
-  const item = computed(() =>
-    overview.value?.items.find((q) => q.id === sheet.value?.attempt?.item),
-  );
+  const item = computed(() => overview.value?.items.find((q) => q.id === sheet.value?.attempt?.item));
   const neighbors = ref<Record<string, Sheet>>({});
   // 远端替换原稿时重建画布的撤销记录。本机自动保存不打断连续书写。
   const editions = ref<Record<string, number>>({});
@@ -105,14 +103,9 @@ export const useStudy = defineStore("study", () => {
     verifying.value = false;
   }
 
-  async function api(
-    path: string,
-    body?: unknown,
-    method = body ? "POST" : "GET",
-  ) {
+  async function api(path: string, body?: unknown, method = body ? "POST" : "GET") {
     const before = epoch;
-    const sample =
-      guest.value && (path === "study" || path.startsWith("today"));
+    const sample = guest.value && (path === "study" || path.startsWith("today"));
     if (sample) {
       body = { progress, command: body, id: path.split("?id=")[1] };
       path = "guest/study";
@@ -130,8 +123,7 @@ export const useStudy = defineStore("study", () => {
       body: body ? JSON.stringify(body) : undefined,
     });
     const data = await response.json();
-    if (before !== epoch)
-      throw Object.assign(Error("账号已切换"), { changed: true });
+    if (before !== epoch) throw Object.assign(Error("账号已切换"), { changed: true });
     if (!response.ok) {
       if (response.status === 401 && path !== "sessions") reset();
       throw Object.assign(Error(data.error), { status: response.status });
@@ -164,17 +156,10 @@ export const useStudy = defineStore("study", () => {
     const item = a?.item ?? sheet.value?.source?.item;
     if (
       item &&
-      v.overview.history.some(
-        (x) =>
-          x.item === item &&
-          x.id !== a?.id &&
-          x.mode === "review" &&
-          !x.finished,
-      )
+      v.overview.history.some((x) => x.item === item && x.id !== a?.id && x.mode === "review" && !x.finished)
     )
       closeSheet(sheet.value?.source ? "资料库" : "复习");
-    if (v.sheet && neighbors.value[v.sheet.id])
-      neighbors.value[v.sheet.id] = v.sheet;
+    if (v.sheet && neighbors.value[v.sheet.id]) neighbors.value[v.sheet.id] = v.sheet;
     if (v.sheet && (select || sheet.value?.id === v.sheet.id)) {
       if (select) {
         if (!sheet.value) origin = { page: page.value, y: window.scrollY };
@@ -228,9 +213,7 @@ export const useStudy = defineStore("study", () => {
     let resource = "";
     try {
       if (pendingSubmit.value) {
-        const r = guest.value
-          ? { done: false }
-          : await api("status/" + pendingSubmit.value);
+        const r = guest.value ? { done: false } : await api("status/" + pendingSubmit.value);
         submitToken("");
         if (notice.value === awaitingResult) notice.value = "";
         if (r.done) display(r.view, true);
@@ -247,8 +230,11 @@ export const useStudy = defineStore("study", () => {
         if (latest !== record) {
           // 保存过程中又写了一笔。沿用刚确认的版本，但保留最新本机内容。
           if (
-            action.type === "save" && latest?.action.type === "save" &&
-            v.sheet && !v.conflict && v.sheet.revision === action.revision + 1
+            action.type === "save" &&
+            latest?.action.type === "save" &&
+            v.sheet &&
+            !v.conflict &&
+            v.sheet.revision === action.revision + 1
           ) {
             const revision = v.sheet.revision;
             drafts.put(key, {
@@ -256,14 +242,13 @@ export const useStudy = defineStore("study", () => {
               action: { ...latest.action, revision },
             });
             if (sheet.value?.id === resource) sheet.value.revision = revision;
-            if (neighbors.value[resource])
-              neighbors.value[resource].revision = revision;
+            if (neighbors.value[resource]) neighbors.value[resource].revision = revision;
           }
           continue;
         }
         drafts.put(key);
-        if (action.type === "save" && v.sheet && !v.conflict &&
-            v.sheet.revision !== action.revision + 1) replaceDraft(v.sheet.id);
+        if (action.type === "save" && v.sheet && !v.conflict && v.sheet.revision !== action.revision + 1)
+          replaceDraft(v.sheet.id);
         display(v);
         if (v.conflict) return false;
       }
@@ -306,9 +291,7 @@ export const useStudy = defineStore("study", () => {
       const op = uid();
       if (action.type === "submit") submitToken(op);
       const receipt =
-        "id" in action && action.id === x?.id && action.type !== "history"
-          ? x.receipt
-          : undefined;
+        "id" in action && action.id === x?.id && action.type !== "history" ? x.receipt : undefined;
       const result = await api("study", { op, action, receipt });
       if (pendingSubmit.value) submitToken("");
       display(result, select);
@@ -319,8 +302,7 @@ export const useStudy = defineStore("study", () => {
       if (pendingSubmit.value && status && status < 500 && status !== 408) submitToken("");
       error(e);
       if (status && pendingSubmit.value) notice.value = awaitingResult;
-      if ((e as ApiError).status === 409 && sheet.value?.attempt?.finished)
-        closeSheet("复习");
+      if ((e as ApiError).status === 409 && sheet.value?.attempt?.finished) closeSheet("复习");
     } finally {
       if (before === epoch) busy.value = false;
     }
@@ -339,8 +321,14 @@ export const useStudy = defineStore("study", () => {
       const v: View = await api("study", { op: uid(), action });
       const current = sheet.value?.attempt;
       const received = v.sheet?.attempt;
-      if (!current || current.id !== id || current.finished || received?.id !== id ||
-          current.help > received.help) return;
+      if (
+        !current ||
+        current.id !== id ||
+        current.finished ||
+        received?.id !== id ||
+        current.help > received.help
+      )
+        return;
       current.hints = received.hints;
       current.assisted = received.assisted;
       current.help = received.help;
@@ -373,10 +361,7 @@ export const useStudy = defineStore("study", () => {
     await nextTick();
     if (!sheet.value && page.value === from) window.scrollTo(0, y);
   }
-  async function open(
-    id: string,
-    mode: "practice" | "again" | "review" = "practice",
-  ) {
+  async function open(id: string, mode: "practice" | "again" | "review" = "practice") {
     return run({ type: "open", item: id, mode }, true);
   }
   async function history(id: string) {
@@ -384,11 +369,8 @@ export const useStudy = defineStore("study", () => {
     const a = o.history.find((x) => x.id === id);
     if (!a) return;
     if (
-      (o.due[a.item] ||
-        o.history.some((x) => x.item === a.item && !x.finished && !x.parked)) &&
-      !confirm(
-        "查看这份旧稿会影响本轮独立作答。待复测的题将从现在起再等 24 小时。继续查看？",
-      )
+      (o.due[a.item] || o.history.some((x) => x.item === a.item && !x.finished && !x.parked)) &&
+      !confirm("查看这份旧稿会影响本轮独立作答。待复测的题将从现在起再等 24 小时。继续查看？")
     )
       return;
     return run({ type: "history", id }, true);
@@ -415,15 +397,11 @@ export const useStudy = defineStore("study", () => {
     const source = o.pages.find((x) => x.id === id)?.source;
     if (source) {
       const original = o.history.find((x) => x.id === source.attempt);
-      const studying = o.history.some(
-        (a) => a.item === source.item && !a.finished && !a.parked,
-      );
+      const studying = o.history.some((a) => a.item === source.item && !a.finished && !a.parked);
       if (
         (original?.finished || original?.parked) &&
         (o.due[source.item] || studying) &&
-        !confirm(
-          "这页摘录包含旧解法。打开会影响独立作答，待复测的题将重新计时。继续查看？",
-        )
+        !confirm("这页摘录包含旧解法。打开会影响独立作答，待复测的题将重新计时。继续查看？")
       )
         return;
     }
@@ -517,10 +495,7 @@ export const useStudy = defineStore("study", () => {
     let verified = false;
     const before = epoch;
     try {
-      if (
-        localStorage.getItem("signed-out") ||
-        (await api("session")).user !== user.value
-      ) {
+      if (localStorage.getItem("signed-out") || (await api("session")).user !== user.value) {
         reset();
         return;
       }
@@ -537,8 +512,7 @@ export const useStudy = defineStore("study", () => {
         closeSheet(x.book ? "资料库" : "进展");
         return;
       }
-      if (!canRefreshDraft() || (current.revision === x.revision && a?.help === x.attempt?.help))
-        return;
+      if (!canRefreshDraft() || (current.revision === x.revision && a?.help === x.attempt?.help)) return;
       const fresh = x.source
         ? await api("study", {
             op: uid(),
@@ -555,14 +529,12 @@ export const useStudy = defineStore("study", () => {
       else error(e);
     } finally {
       refreshing = false;
-      if (verified && before === epoch && !document.hidden)
-        verifying.value = false;
+      if (verified && before === epoch && !document.hidden) verifying.value = false;
     }
   }
   async function boot() {
     try {
-      const session =
-        !localStorage.getItem("signed-out") && (await api("session"));
+      const session = !localStorage.getItem("signed-out") && (await api("session"));
       if (session?.user) await enter(session.user, session.publicDevice);
       else auth.value = "登录";
     } catch (e) {
@@ -588,11 +560,7 @@ export const useStudy = defineStore("study", () => {
     } else refresh();
   });
   window.setInterval(() => {
-    if (
-      !document.hidden &&
-      (sheet.value || queue.size || offline.value || verifying.value)
-    )
-      refresh();
+    if (!document.hidden && (sheet.value || queue.size || offline.value || verifying.value)) refresh();
   }, 4000);
   window.setInterval(() => {
     if (!document.hidden && !sheet.value && !offline.value) refresh();

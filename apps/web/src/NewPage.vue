@@ -44,15 +44,10 @@ async function create() {
     <datalist :id="list">
       <option v-for="b in s.overview?.books" :key="b.id" :value="b.title" />
     </datalist>
-    <input
-      v-model.trim="title"
-      aria-label="页标题"
-      placeholder="页标题"
-      maxlength="60"
-      required
-    />
+    <input v-model.trim="title" aria-label="页标题" placeholder="页标题" maxlength="60" required />
     <button class="primary" :disabled="!title || !name || s.offline || s.busy">
-      <Plus />{{ area ? "保存摘录" : "新建画布" }}
+      <Plus />
+      {{ area ? "保存摘录" : "新建画布" }}
     </button>
   </form>
 </template>

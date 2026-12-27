@@ -13,32 +13,15 @@ import {
   X,
 } from "lucide-vue-next";
 import { useLearning } from "./learning";
-const {
-  s,
-  o,
-  item,
-  underway,
-  todayDone,
-  active,
-  done,
-  focus,
-  due,
-  ready,
-  label,
-  index,
-  minutes,
-  fmt,
-  tags,
-} = useLearning();
+const { s, o, item, underway, todayDone, active, done, focus, due, ready, label, index, minutes, fmt, tags } =
+  useLearning();
 const picker = ref(false),
   custom = ref(false),
   available = ref(30);
 const presets = [15, 30, 60, 120, 0];
 const completed = computed(() => o.value.plan.filter(todayDone).length);
 const remaining = computed(() =>
-  o.value.plan
-    .filter((id) => !todayDone(id))
-    .reduce((sum, id) => sum + minutes(id), 0),
+  o.value.plan.filter((id) => !todayDone(id)).reduce((sum, id) => sum + minutes(id), 0),
 );
 const review = computed(() => ready.value[0]);
 const suggestion = computed(() => {
@@ -49,19 +32,14 @@ const suggestion = computed(() => {
     !active(id) &&
     minutes(id) <= o.value.minutes - remaining.value;
   const practice = o.value.history.findLast(
-    (a) =>
-      a.stepSummary?.practice &&
-      !underway(a.item) &&
-      eligible(a.stepSummary.practice),
+    (a) => a.stepSummary?.practice && !underway(a.item) && eligible(a.stepSummary.practice),
   )?.stepSummary?.practice;
   if (practice && !done(practice))
     return { id: practice, reason: "换一个系数，看看上次的变形能否独立完成。" };
   const marked = o.value.items.find(
-    (q) =>
-      eligible(q.id) && tags(q.id).some((t) => ["不熟", "蒙对了"].includes(t)),
+    (q) => eligible(q.id) && tags(q.id).some((t) => ["不熟", "蒙对了"].includes(t)),
   );
-  if (marked)
-    return { id: marked.id, reason: "你标记过这道题，可以再试一次。" };
+  if (marked) return { id: marked.id, reason: "你标记过这道题，可以再试一次。" };
 });
 function budget(value: string) {
   custom.value = value === "custom";
@@ -73,11 +51,7 @@ function budget(value: string) {
 }
 const removed = ref("");
 async function plan(id: string, include: boolean) {
-  if (
-    !include &&
-    underway(id) &&
-    !confirm("从今日移出「" + label(id) + "」，保留当前草稿和学习记录。")
-  )
+  if (!include && underway(id) && !confirm("从今日移出「" + label(id) + "」，保留当前草稿和学习记录。"))
     return;
   const v = await s.run({ type: "plan", item: id, include });
   if (v) removed.value = include ? "" : id;
@@ -86,68 +60,54 @@ function opensReview(id: string) {
   return active(id) || (ready.value.includes(id) && !underway(id));
 }
 function start(id: string) {
-  if (opensReview(id))
-    return s.open(id, "review");
+  if (opensReview(id)) return s.open(id, "review");
   return s.open(id);
 }
 </script>
 <template>
   <div class="heading">
     <h1>今日</h1>
-    <span>{{
-      new Date(o.now).toLocaleDateString("zh-CN", {
-        month: "long",
-        day: "numeric",
-        weekday: "short",
-        timeZone: o.zone,
-      })
-    }}</span>
-    <label class="right row"
-      ><Clock />可用时间
+    <span>
+      {{
+        new Date(o.now).toLocaleDateString("zh-CN", {
+          month: "long",
+          day: "numeric",
+          weekday: "short",
+          timeZone: o.zone,
+        })
+      }}
+    </span>
+    <label class="right row">
+      <Clock />
+      可用时间
       <select
         aria-label="可用时间"
         :value="custom ? 'custom' : o.minutes"
         @change="budget(($event.target as HTMLSelectElement).value)"
       >
-        <option v-if="!presets.includes(o.minutes)" :value="o.minutes">
-          {{ o.minutes }} 分钟
-        </option>
+        <option v-if="!presets.includes(o.minutes)" :value="o.minutes">{{ o.minutes }} 分钟</option>
         <option v-for="m in presets" :key="m" :value="m">
           {{ m === 0 ? "休息" : m >= 60 ? m / 60 + " 小时" : m + " 分钟" }}
         </option>
         <option value="custom">自定义</option>
-      </select></label
-    >
+      </select>
+    </label>
   </div>
-  <form
-    v-if="custom"
-    class="row budget"
-    @submit.prevent="budget(String(available))"
-  >
-    <label class="row right"
-      >今天可用
-      <input
-        type="number"
-        v-model.number="available"
-        min="1"
-        max="1440"
-        required
-      />
-      分钟</label
-    >
-    <button class="primary">确定</button
-    ><button type="button" class="plain" @click="custom = false">取消</button>
+  <form v-if="custom" class="row budget" @submit.prevent="budget(String(available))">
+    <label class="row right">
+      今天可用
+      <input type="number" v-model.number="available" min="1" max="1440" required />
+      分钟
+    </label>
+    <button class="primary">确定</button>
+    <button type="button" class="plain" @click="custom = false">取消</button>
   </form>
   <div class="dashboard">
     <section class="card hero">
-      <img
-        class="campus"
-        src="./assets/campus.jpg"
-        alt=""
-        fetchpriority="high"
-      />
+      <img class="campus" src="./assets/campus.jpg" alt="" fetchpriority="high" />
       <div class="row">
-        <BookOpen />{{ item(focus).course }} ·
+        <BookOpen />
+        {{ item(focus).course }} ·
         {{ opensReview(focus) ? "独立复测" : "专题练习" }}
       </div>
       <h2>{{ item(focus).chapter }}</h2>
@@ -169,7 +129,10 @@ function start(id: string) {
     </section>
     <section class="card review">
       <div>
-        <h3><RotateCcw />今日复习</h3>
+        <h3>
+          <RotateCcw />
+          今日复习
+        </h3>
         <h2>
           {{
             review
@@ -192,78 +155,64 @@ function start(id: string) {
         </p>
       </div>
       <button v-if="review" @click="s.open(review, 'review')">
-        {{ active(review) ? "继续复测" : "开始复测" }} <ArrowRight />
+        {{ active(review) ? "继续复测" : "开始复测" }}
+        <ArrowRight />
       </button>
-      <button v-else @click="s.go('复习')">查看复习 <ArrowRight /></button>
+      <button v-else @click="s.go('复习')">
+        查看复习
+        <ArrowRight />
+      </button>
     </section>
     <section class="card plan">
       <div class="row">
         <h3>我的安排</h3>
-        <small v-if="o.plan.length"
-          >已完成 {{ completed }} / {{ o.plan.length }}</small
-        >
+        <small v-if="o.plan.length">已完成 {{ completed }} / {{ o.plan.length }}</small>
         <button class="right" @click="picker = !picker">
-          <component :is="picker ? X : Plus" />{{
-            picker ? "完成安排" : "添加任务"
-          }}
+          <component :is="picker ? X : Plus" />
+          {{ picker ? "完成安排" : "添加任务" }}
         </button>
       </div>
       <template v-if="picker">
-        <button
-          v-for="q in o.items"
-          :key="q.id"
-          class="line"
-          @click="plan(q.id, !o.plan.includes(q.id))"
-        >
-          {{ label(q.id) }} <small>{{ minutes(q.id) }} 分钟</small>
-          <span class="right">{{
-            o.plan.includes(q.id) ? "移出" : "加入今日"
-          }}</span>
+        <button v-for="q in o.items" :key="q.id" class="line" @click="plan(q.id, !o.plan.includes(q.id))">
+          {{ label(q.id) }}
+          <small>{{ minutes(q.id) }} 分钟</small>
+          <span class="right">{{ o.plan.includes(q.id) ? "移出" : "加入今日" }}</span>
         </button>
       </template>
       <template v-else>
         <p v-if="!o.plan.length">
-          {{
-            o.minutes
-              ? "选择今天想练的题目，随时可以调整。"
-              : "今天休息，想学时可随时继续。"
-          }}
+          {{ o.minutes ? "选择今天想练的题目，随时可以调整。" : "今天休息，想学时可随时继续。" }}
         </p>
         <button class="line" v-for="id in o.plan" :key="id" @click="start(id)">
-          <span class="tick" :class="{ filled: todayDone(id) }"
-            ><Check v-if="todayDone(id)"
-          /></span>
-          <span :class="{ complete: todayDone(id) }">{{
-            label(id)
-          }}</span><small v-if="underway(id)">进行中</small>
+          <span class="tick" :class="{ filled: todayDone(id) }"><Check v-if="todayDone(id)" /></span>
+          <span :class="{ complete: todayDone(id) }">{{ label(id) }}</span>
+          <small v-if="underway(id)">进行中</small>
           <small class="right">{{ minutes(id) }} 分钟</small>
         </button>
-        <small v-if="remaining > o.minutes"
-          >还需约 {{ remaining }} 分钟，可以分开练习。</small
-        >
+        <small v-if="remaining > o.minutes">还需约 {{ remaining }} 分钟，可以分开练习。</small>
       </template>
-      <button
-        v-if="removed && !o.plan.includes(removed)"
-        class="plain"
-        @click="plan(removed, true)"
-      >
+      <button v-if="removed && !o.plan.includes(removed)" class="plain" @click="plan(removed, true)">
         撤回移出
       </button>
     </section>
     <section v-if="suggestion" class="card">
-      <h3><BookMarked />建议练习</h3>
+      <h3>
+        <BookMarked />
+        建议练习
+      </h3>
       <h2>{{ label(suggestion.id) }}</h2>
       <p>{{ suggestion.reason }}</p>
-      <button @click="plan(suggestion.id, true)"><Plus />加入今日</button>
-      <button
-        class="plain"
-        @click="s.run({ type: 'dismiss', item: suggestion.id })"
-      >
-        忽略
+      <button @click="plan(suggestion.id, true)">
+        <Plus />
+        加入今日
       </button>
+      <button class="plain" @click="s.run({ type: 'dismiss', item: suggestion.id })">忽略</button>
     </section>
     <section v-else class="card">
-      <h3><NotebookPen />最近笔记</h3>
+      <h3>
+        <NotebookPen />
+        最近笔记
+      </h3>
       <p v-if="s.guest">登录后可保存笔记，换设备接着写。</p>
       <p v-else-if="!o.pages.length">把常用公式和推导记在一起。</p>
       <button
@@ -275,10 +224,14 @@ function start(id: string) {
         class="line"
         @click="s.note(p.id)"
       >
-        {{ p.title }}<ChevronRight class="right" />
+        {{ p.title }}
+        <ChevronRight class="right" />
       </button>
-      <button v-if="s.guest" @click="s.auth = '登录'">登录</button
-      ><button v-else @click="s.go('资料库')">打开笔记本 <ArrowRight /></button>
+      <button v-if="s.guest" @click="s.auth = '登录'">登录</button>
+      <button v-else @click="s.go('资料库')">
+        打开笔记本
+        <ArrowRight />
+      </button>
     </section>
   </div>
 </template>
