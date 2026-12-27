@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import {defineAsyncComponent,ref,onMounted,watch} from 'vue'
+import {computed,defineAsyncComponent,ref,onMounted,watch} from 'vue'
 import {BookOpen,CalendarDays,CircleUserRound,RotateCcw,Sparkles,X,Moon,Sun} from 'lucide-vue-next'
 import {useStudy} from './store'
 import Home from './Home.vue'
 const Work=defineAsyncComponent({loader:()=>import('./Work.vue'),onError(_,retry){s.notice='练习页未加载完成，联网后将重试';window.addEventListener('online',()=>{s.notice='';retry()},{once:true})}})
 const s=useStudy(),email=ref(''),pass=ref(''),dark=ref(localStorage.getItem('theme')==='dark')
+const section=computed(()=>s.page==='练习'?'课程':s.page==='笔记'?'资料库':s.page)
 const mobile=['今日','课程','AI 导师','复习','我的'],icons=[CalendarDays,BookOpen,Sparkles,RotateCcw,CircleUserRound]
 function theme(){document.documentElement.classList.toggle('dark',dark.value);localStorage.setItem('theme',dark.value?'dark':'light')}
 onMounted(()=>{theme();s.boot()})
@@ -16,7 +17,7 @@ async function login(){await s.login(email.value,pass.value,s.auth==='注册');p
 <div v-if="s.verifying" class="overlay"><div class="dialog"><h3>{{s.offline?'请联网确认登录':'正在确认登录…'}}</h3><button v-if="s.offline" @click="s.refresh">重新连接</button></div></div>
 <div v-show="!s.verifying" :inert="s.verifying||s.switching||!!s.auth">
 <header><div class="bar"><button class="brand" @click="s.overview&&s.go('今日')">InkPrep</button>
-<nav v-if="s.overview"><button v-for="n in ['今日','课程','资料库','复习','进展','AI 导师']" :class="{here:s.page===n}" @click="s.go(n)">{{n}}</button></nav>
+<nav v-if="s.overview"><button v-for="n in ['今日','课程','资料库','复习','进展','AI 导师']" :class="{here:section===n}" @click="s.go(n)">{{n}}</button></nav>
 <button class="plain" aria-label="切换明暗" @click="dark=!dark;theme()"><Sun v-if="dark"/><Moon v-else/></button>
 <button v-if="s.overview" class="plain" aria-label="我的" @click="s.go('我的')"><CircleUserRound/>{{s.guest?'游客':''}}</button></div></header>
 <div class="banner" v-if="s.offline">暂时离线 <button @click="s.refresh">重新连接</button></div>
@@ -24,7 +25,7 @@ async function login(){await s.login(email.value,pass.value,s.auth==='注册');p
 <main v-if="s.overview" :class="{wide:s.sheet}">
 <Work v-if="s.sheet" :key="s.sheet.id"/><Home v-else/>
 </main>
-<div class="mobileNav" v-if="s.overview&&!s.sheet"><button v-for="(n,i) in mobile" :class="{here:s.page===n}" @click="s.go(n)"><component :is="icons[i]"/>{{i===1?'学习':n}}</button></div>
+<div class="mobileNav" v-if="s.overview&&!s.sheet"><button v-for="(n,i) in mobile" :class="{here:section===n}" @click="s.go(n)"><component :is="icons[i]"/>{{i===1?'学习':n}}</button></div>
 </div>
 <div class="toast" role="status" v-if="s.notice&&!s.verifying" @click="s.notice=''">{{s.notice}} <X :size="15"/></div>
 <div class="overlay" v-if="s.auth"><form class="card dialog" @submit.prevent="login">

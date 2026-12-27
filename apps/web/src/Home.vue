@@ -73,7 +73,7 @@ const goal = ref("");
         <h3>{{ o.email || "游客体验" }}</h3>
         <p>
           {{
-            s.guest ? "刷新或关闭后清除体验记录" : "默认学习空间 · " + o.zone
+            s.guest ? "刷新或关闭后清除体验记录" : "每天凌晨 4 点更新今日安排"
           }}
         </p>
         <div class="row wrap">
@@ -115,7 +115,7 @@ const goal = ref("");
         }}
       </p>
       <button @click="s.open(focus)">去练习</button>
-      <button v-if="!s.guest" @click="s.run({ type: 'ai', enabled: !o.ai })">
+      <button v-if="!s.guest && (o.provider || o.ocr || !o.ai)" @click="s.run({ type: 'ai', enabled: !o.ai })">
         {{ o.ai ? "关闭 AI" : "启用 AI" }}
       </button>
     </section>

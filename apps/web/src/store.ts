@@ -1,4 +1,4 @@
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { defineStore } from "pinia";
 import type { View, Action, Overview, Sheet } from "@inkprep/contracts";
 import { useDrafts } from "./drafts";
@@ -25,6 +25,8 @@ export const useStudy = defineStore("study", () => {
     verifying = ref(false);
   const pendingSubmit = ref("");
   const penOnly = ref(false);
+  const focused = ref(false);
+  let origin = { page: "今日", y: 0 };
   const hinting = ref(new Set<string>());
   const item = computed(() =>
     overview.value?.items.find((q) => q.id === sheet.value?.attempt?.item),
@@ -94,6 +96,8 @@ export const useStudy = defineStore("study", () => {
     auth.value = "登录";
     pendingSubmit.value = "";
     penOnly.value = false;
+    focused.value = false;
+    origin = { page: "今日", y: 0 };
     hinting.value.clear();
     switching.value = false;
     busy.value = false;
@@ -147,6 +151,7 @@ export const useStudy = defineStore("study", () => {
     notice.value = connectionLost;
   }
   function closeSheet(next: string) {
+    focused.value = false;
     neighbors.value = {};
     sheet.value = undefined;
     page.value = next;
@@ -170,7 +175,10 @@ export const useStudy = defineStore("study", () => {
     if (v.sheet && neighbors.value[v.sheet.id])
       neighbors.value[v.sheet.id] = v.sheet;
     if (v.sheet && (select || sheet.value?.id === v.sheet.id)) {
-      if (select) neighbors.value = {};
+      if (select) {
+        if (!sheet.value) origin = { page: page.value, y: window.scrollY };
+        neighbors.value = {};
+      }
       sheet.value = v.sheet;
       if (select) {
         page.value = v.sheet.book ? "笔记" : "练习";
@@ -357,6 +365,12 @@ export const useStudy = defineStore("study", () => {
     } catch (e) {
       error(e);
     }
+  }
+  async function back() {
+    const { page: from, y } = origin;
+    await go(from);
+    await nextTick();
+    if (!sheet.value && page.value === from) window.scrollTo(0, y);
   }
   async function open(
     id: string,
@@ -618,6 +632,8 @@ export const useStudy = defineStore("study", () => {
     retry,
     open,
     go,
+    back,
+    focused,
     history,
     note,
     changed,

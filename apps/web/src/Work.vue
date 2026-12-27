@@ -13,7 +13,7 @@ import type {Paper} from '@inkprep/contracts'
 const s=useStudy(),o=computed(()=>s.overview!),x=computed(()=>s.sheet!),a=computed(()=>x.value.attempt),q=computed(()=>s.item)
 const continuous=ref(localStorage.getItem('continuous')==='true')
 watch(continuous,value=>localStorage.setItem('continuous',String(value)))
-const panel=ref(false),full=ref(false),layer=ref<'main'|'scratch'>('main'),annotate=ref(false)
+const panel=ref(false),layer=ref<'main'|'scratch'>('main'),annotate=ref(false)
 const copy=ref(-1),frozen=ref(false)
 const inspection=ref<string[]>([])
 watch(frozen,()=>inspection.value=[])
@@ -58,10 +58,10 @@ async function resume(){
 }
 </script>
 <template>
-<section class="work" :class="{full}">
-<div class="crumb row"><button class="plain" aria-label="返回" @click="s.go(x.book?'资料库':'今日')"><ArrowLeft/></button>
+<section class="work" :class="{full:s.focused}" @keydown.esc="s.focused=false">
+<div class="crumb row"><button class="plain" aria-label="返回" @click="s.back"><ArrowLeft/></button>
 <span v-if="q"><span class="courseName">{{q.course}}　/　</span>{{q.chapter}}　/　{{review?'独立复测':'专题练习'}}</span><span v-else>{{x.book}}　/　{{x.title}}</span>
-<small class="right row"><Check v-if="s.status==='已保存'"/>{{s.status}}</small><button class="plain sequence" v-if="q&&!review&&idx+1<list.length" :aria-pressed="continuous" @click="continuous=!continuous">{{continuous?'单题书写':'连续书写'}}</button><button class="plain" aria-label="专注视图" @click="full=!full"><Minimize v-if="full"/><Maximize v-else/></button></div>
+<small class="right row"><Check v-if="s.status==='已保存'"/>{{s.status}}</small><button class="plain sequence" v-if="q&&!review&&idx+1<list.length" :aria-pressed="continuous" @click="continuous=!continuous">{{continuous?'单题书写':'连续书写'}}</button><button class="plain" aria-label="专注视图" :aria-pressed="s.focused" @click="s.focused=!s.focused"><Minimize v-if="s.focused"/><Maximize v-else/></button></div>
 <div class="copies row wrap" v-if="x.copies.length||x.snapshot">
 <button :class="{selected:!readonly}" @click="viewDraft('main')">{{x.snapshot?'订正稿':'当前稿'}}</button>
 <button v-if="x.snapshot" :class="{selected:frozen}" @click="viewDraft('frozen')">交卷原稿</button>

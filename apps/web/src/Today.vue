@@ -82,8 +82,11 @@ async function plan(id: string, include: boolean) {
   const v = await s.run({ type: "plan", item: id, include });
   if (v) removed.value = include ? "" : id;
 }
+function opensReview(id: string) {
+  return active(id) || (ready.value.includes(id) && !underway(id));
+}
 function start(id: string) {
-  if (active(id) || (ready.value.includes(id) && !underway(id)))
+  if (opensReview(id))
     return s.open(id, "review");
   return s.open(id);
 }
@@ -145,7 +148,7 @@ function start(id: string) {
       />
       <div class="row">
         <BookOpen />{{ item(focus).course }} ·
-        {{ active(focus) ? "独立复测" : "专题练习" }}
+        {{ opensReview(focus) ? "独立复测" : "专题练习" }}
       </div>
       <h2>{{ item(focus).chapter }}</h2>
       <p>第 {{ index(focus) }} 题　·　约 {{ minutes(focus) }} 分钟</p>
