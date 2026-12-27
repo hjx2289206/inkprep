@@ -1,0 +1,51 @@
+# InkPrep
+
+自学用的数学练习和手写笔记。当前为 [1A 试用版本](docs/handoff/1A.md)，验收范围见[规格 002](docs/specs/002-first-release.md)。样课使用本项目原创的六道极限题。英语阅读尚未开始。
+
+## 在本机体验
+
+准备 Node.js 24 或 25、pnpm 10.33 和 PostgreSQL 18。以下命令用于 macOS 或 Linux。在仓库根目录运行，确保能找到 pg_ctl、psql、createdb、initdb。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm trial
+```
+
+打开 [InkPrep 本机体验](http://127.0.0.1:3420/)。这个入口使用独立的体验库和本机回环地址，关闭所有外部模型。可先点「体验样课」。如需第二天继续学，先注册账号。体验记录在刷新或关闭后清除。
+
+- 在「今日」打开函数极限，用笔演算，点「辅导」再点「看提示」。提交后可以回看交卷原稿并另作订正。错题和用过帮助的题最早在 24 小时后独立复测。
+- 第 3 题和第 5 题可以交手写解答。用「圈选」选取步骤，再手动核对文字。没有模型也可以提交、对照参考解法和复练。
+- 打开「连续书写」可在相邻题旁做批注。用按钮或拖动虚线增加空白，自动扩展可以关闭。工具栏的更多选项可调整笔宽、插入文字或排版公式。
+- 在「资料库」新建笔记页。手机可从「学习」进入「资料库与笔记」，双指缩放查看整页。
+
+## 开发与测试
+
+```sh
+pnpm db:start
+pnpm dev
+```
+
+开发服务为 [Vite](http://localhost:5191/)，同时启动本机 API，端口为 3418。编译后也能单独运行 `pnpm start`。测试使用本机 Chrome，端口 3428 需空闲。
+
+```sh
+pnpm test
+pnpm build
+pnpm test:e2e
+```
+
+端到端命令会重新生成前端构建，防止使用过期页面。测试服务单独注入测试时钟与模型替身。日常服务没有改时钟的接口。测试结果和真实模型验证分开记录。
+
+| 用途 | 数据库 |
+| --- | --- |
+| 开发 | inkprep_dev |
+| 本机体验 | inkprep_trial_local |
+| 规则与接口测试 | inkprep_test |
+| 浏览器流程测试 | inkprep_e2e_test |
+
+`pnpm db:start` 只在本项目 data/pg 建立本机集群，通过 data 下的 Unix 套接字访问，端口号 55481。命令可重复运行。不使用系统已有的数据库集群。停止项目服务后可用 `pnpm db:stop` 停止此集群，数据保留。请勿把 data、private 或环境变量文件提交到仓库。
+
+另有 [Compose 配置](compose.yaml)，环境变量 POSTGRES_PASSWORD 需自行设置。该路径尚未在本机运行验证。正式账号的跨设备使用需要访问同一台服务器。本机体验地址仅供本机，不会发布到外网。
+
+## 交接
+
+从 [HANDOFF.md](HANDOFF.md) 进入。设计和规则以[宪章 1.2](docs/CHARTER.md)、[架构](docs/ARCHITECTURE.md)和[学习记录约定](docs/DOMAIN-CONTRACT.md)为准。旧项目预检、文字导师和手写转换的实际验证情况见[开发记录](docs/handoff/1A.md)。

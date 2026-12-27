@@ -4,10 +4,14 @@
   "type": "module",
   "packageManager": "pnpm@10.33.0",
   "scripts": {
-    "dev": "concurrently -k \"tsx apps/server/src/index.ts\" \"vite apps/web\"",
+    "db:start": "bash scripts/local-db.sh start",
+    "db:stop": "bash scripts/local-db.sh stop",
+    "start": "tsx apps/server/src/index.ts",
+    "trial": "pnpm db:start && pnpm build && PGHOST= INKPREP_PROVIDER=off INKPREP_DB=inkprep_trial_local HOST=127.0.0.1 PORT=3420 pnpm start",
+    "dev": "concurrently -k \"tsx watch apps/server/src/index.ts\" \"vite apps/web\"",
     "build": "vue-tsc --noEmit && vite build apps/web",
     "test": "tsx --test tests/unit/*.test.ts",
-    "test:e2e": "playwright test",
+    "test:e2e": "vite build apps/web --logLevel error && playwright test",
     "preflight": "node scripts/preflight.mjs"
   },
   "devDependencies": {
