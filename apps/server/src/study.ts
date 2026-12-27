@@ -1,3 +1,4 @@
+import { diagnose } from "./steps";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual as same } from "node:util";
 import {
@@ -122,67 +123,6 @@ function start(s: State, act: Extract<Action, { type: "open" }>, now: number) {
   s.sheets.push(sheet);
   return sheet;
 }
-function diagnose(
-  sheet: Sheet,
-  act: Extract<Action, { type: "feedback" }>,
-  time: number,
-) {
-  const a = sheet.attempt!;
-  const { source, transcript, detail } = act;
-  const strokes = sheet.draft.main.strokes;
-  if (!source.every((id) => strokes.some((l) => l.id === id)))
-    throw new Problem("请重新圈选作答区的步骤");
-  const text = transcript
-    .replace(/\s|\\left|\\right|\\,/g, "")
-    .replaceAll("\\sin", "sin")
-    .replaceAll("\\to", "→")
-    .replaceAll("->", "→");
-  const base =
-    /^(?:lim(?:x→0)?)?(?:sin\(3x\)\/\(3x\)|\\frac\{sin\(3x\)\}\{3x\})(?:→|=)1/.exec(
-      text,
-    );
-  let message = "还不能判断。请补充一步变形，或对照原稿检查符号。";
-  let kind: "unclear" | "help" | "check" = "unclear";
-  if (a.item === "sine.v1" && base) {
-    const rest = text.slice(base[0].length);
-    if (
-      !rest ||
-      /^[,，;；。]*(?:所以|故)?(?:原式|答案|结果)(?:为|是|=|→)3$/.test(rest)
-    ) {
-      kind = "check";
-      message = "基本极限这一步正确。";
-    } else if (
-      /^[,，;；。]*(?:所以|故)?(?:原式|答案|结果)(?:为|是|=|→)1$/.test(rest)
-    ) {
-      kind = detail ? "help" : "check";
-      message = detail
-        ? "你已经认出了基本极限。把分母从 x 换成 3x 时漏了相应的倍数。试着写出变形前后的等式，再做一道换系数的题。"
-        : "基本极限这一步正确，最后一步需要再检查。";
-    }
-  } else if (
-    a.item === "sine.v1" &&
-    /^(?:sin\(3x\)(?:~|∼)3x|sin\(3x\)\/x=3(?:·|\*)?sin\(3x\)\/\(3x\))$/.test(
-      text,
-    )
-  ) {
-    kind = "check";
-    message = "这一步正确。";
-  }
-  a.feedback.push({
-    source,
-    transcript,
-    message,
-    kind,
-    time,
-    revision: sheet.revision,
-    stage: a.finished ? "订正" : "提交前",
-  });
-  if (!a.finished && kind !== "unclear") {
-    a.checked = true;
-    a.help++;
-    if (kind === "help") a.assisted = true;
-  }
-}
 export type Outcome = { id?: string; conflict?: boolean };
 export function apply(s: State, act: Action, now: number): Outcome {
   const p = s.profile;
@@ -287,9 +227,18 @@ export function apply(s: State, act: Action, now: number): Outcome {
     }
     return { id };
   }
+  if (act.type === "withdraw") {
+    const f = a.feedback.find((f) => f.id === act.feedback);
+    if (!f) throw new Problem("未找到这条核对记录");
+    f.withdrawn = true;
+    return { id };
+  }
   if (act.type === "mistake") {
     if (!a.finished || q.kind !== "written") throw new Problem("请先完成解答");
-    schedule(a.item);
+    if (!a.selfMistake) {
+      a.selfMistake = now;
+      schedule(a.item);
+    }
     return { id };
   }
   if (act.type === "resume") {
@@ -304,6 +253,7 @@ export function apply(s: State, act: Action, now: number): Outcome {
   if (a.mode === "review" && !a.finished && act.type !== "submit")
     throw new Problem("独立复测中暂时不能查看提示", 409);
   if (act.type === "feedback") {
+    if (q.kind !== "written") throw new Problem("请在解答题中核对步骤");
     diagnose(x, act, now);
     return { id };
   }
@@ -319,6 +269,7 @@ export function apply(s: State, act: Action, now: number): Outcome {
       throw new Problem("请先转为普通练习", 409);
     a.correct = act.skip ? null : grade(q, act.draft);
     a.finished = now;
+    a.submittedRevision = x.revision;
     a.skipped = act.skip;
     x.draft = act.draft;
     x.snapshot = structuredClone(x.draft);

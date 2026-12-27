@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { Permission } from "@inkprep/contracts";
+import InkPreview from "./InkPreview.vue";
 import { uid, useStudy } from "./store";
 const props = defineProps<{
   purpose: Permission["purpose"];
@@ -29,20 +30,6 @@ const selected = computed(
     paper.value?.strokes.filter((l) => paper.value!.selection.includes(l.id)) ||
     [],
 );
-const box = computed(() => {
-  const points = selected.value.flatMap((l) => l.points);
-  if (!points.length) return "0 0 1 1";
-  let [left, top] = points[0],
-    right = left,
-    bottom = top;
-  for (const [x, y] of points) {
-    left = Math.min(left, x);
-    right = Math.max(right, x);
-    top = Math.min(top, y);
-    bottom = Math.max(bottom, y);
-  }
-  return [left - 12, top - 12, right - left + 24, bottom - top + 24].join(" ");
-});
 const dialog = ref<HTMLDialogElement>(),
   scope = ref<Permission["scope"]>("once"),
   grant = ref(""),
@@ -178,21 +165,7 @@ onBeforeUnmount(() => {
               : "本题题面、已开放的解析和以下提问"
         }}。
       </p>
-      <svg
-        v-if="content === 'strokes'"
-        class="preview"
-        :viewBox="box"
-        aria-label="选区预览"
-      >
-        <polyline
-          v-for="l in selected"
-          :points="l.points.join(' ')"
-          fill="none"
-          :stroke="l.color"
-          :stroke-width="l.width"
-          stroke-linecap="round"
-        />
-      </svg>
+      <InkPreview v-if="content === 'strokes'" :lines="selected" />
       <blockquote v-else>{{ text }}</blockquote>
       <div v-if="purpose !== 'tutor'" class="row">
         <label
@@ -237,12 +210,6 @@ onBeforeUnmount(() => {
   margin: 16px 0;
   background: var(--bg);
   border-radius: 6px;
-}
-.preview {
-  width: 100%;
-  height: 130px;
-  background: #fffdfa;
-  border: 1px solid var(--line);
 }
 .grant {
   font-size: 13px;

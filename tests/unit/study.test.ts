@@ -1,3 +1,4 @@
+import { checkStep } from "../../apps/server/src/steps";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -199,4 +200,98 @@ test("回看前一轮只更新帮助状态，当前稿和已领提示完整保�
   assert.equal("hints" in row.summary.attempt, false);
   assert.equal("feedback" in row.summary.attempt, false);
   assert.equal((await send(open)).sheet?.attempt?.hints.length, 1);
+});
+
+test("步骤依据按交卷阶段隔离，正误、具体帮助、自核与补练分记", async () => {
+  const send = await client();
+  const item = "sine.v1";
+  const { id } = (await send({ ...open, item })).sheet!;
+  const draft = empty(),
+    stroke = randomUUID();
+  draft.main.strokes.push({
+    id: stroke,
+    width: 2,
+    color: "#222222",
+    points: [
+      [10, 14],
+      [10, 30],
+    ],
+  });
+  await send({ type: "save", id, revision: 0, draft });
+  const feedback: Extract<Action, { type: "feedback" }> = {
+    type: "feedback",
+    id,
+    source: [stroke],
+    revision: 1,
+    transcript: "原式=1",
+    detail: true,
+    help: 0,
+    confirmed: true,
+  };
+  const unclear = await send(feedback);
+  assert.equal(unclear.sheet?.attempt?.help, 0);
+  assert.equal(unclear.sheet?.attempt?.feedback.at(-1)?.kind, "unclear");
+  const transcript = "sin(3x)/(3x) → 1，所以原式=1";
+  const result = await send({ ...feedback, transcript, detail: false });
+  assert.equal(result.sheet?.attempt?.checked, true);
+  assert.equal(result.sheet?.attempt?.assisted, false);
+  assert.equal(
+    result.sheet?.attempt?.feedback.at(-1)?.message,
+    "这段推导有误。",
+  );
+  const help = await send({ ...feedback, transcript, help: 1 });
+  assert.equal(help.sheet?.attempt?.feedback.at(-1)?.practice, "variant.v1");
+  assert.deepEqual(help.sheet?.attempt?.feedback.at(-1)?.demonstrated, [
+    "正弦基本极限",
+  ]);
+  await send({ ...submit(id, "", 2, 1), draft } as Action);
+  await send({ type: "save", id, revision: 2, draft: empty() });
+  await send({ ...feedback, revision: 3, help: 2 }, 422);
+  const review = await send({
+    ...feedback,
+    revision: 3,
+    help: 2,
+    original: true,
+    transcript: "sin(3x)~3x",
+  });
+  const opinion = review.sheet?.attempt?.feedback.at(-1)!;
+  assert.equal(opinion.stage, "复核原稿");
+  assert.equal(opinion.revision, 1);
+  assert.equal(review.sheet?.attempt?.help, 2);
+  assert.equal(review.sheet?.attempt?.correct, null);
+  assert.deepEqual(opinion.excerpt, draft.main.strokes);
+  const variant = (await send({ ...open, item: "variant.v1" })).sheet!;
+  await send(submit(variant.id, "0"));
+  const own = await send({ type: "mistake", id });
+  const when = own.overview.due[item];
+  time += 12000;
+  assert.equal((await send({ type: "mistake", id })).overview.due[item], when);
+  const original = (await send({ type: "history", id })).sheet!;
+  assert.equal(original.attempt?.correct, null);
+  assert.deepEqual(original.snapshot?.main.strokes, draft.main.strokes);
+});
+test("不同推导、跳步和证明题仅确认有依据的部分", () => {
+  const check = (text: string) => checkStep("sine.v1", text, true);
+  assert.equal(check("sin(3x)/(3x)=1").kind, "unclear");
+  assert.equal(check("lim(x→0) sin(3x)/(3x)=1").kind, "check");
+  assert.equal(check("\\lim_{x\\to0}\\frac{\\sin(3x)}{3x}=1").kind, "check");
+  assert.equal(check("令 t=3x，原式=3sin(t)/t→3").kind, "check");
+  assert.equal(check("sin(3x) ~ 3x").kind, "check");
+  assert.equal(check("洛必达：3cos(3x)→3").kind, "check");
+  assert.equal(check("结果是 3").kind, "unclear");
+  assert.equal(checkStep("proof.v1", "|2x+1−3|=2|x−1|", true).kind, "check");
+  assert.equal(checkStep("proof.v1", "取 δ=ε/3", true).kind, "check");
+  assert.equal(checkStep("proof.v1", "取 δ=ε", false).kind, "check");
+  assert.equal(checkStep("proof.v1", "取 δ=ε", true).kind, "help");
+  const d = empty();
+  d.main.strokes.push({
+    id: randomUUID(),
+    width: 2,
+    color: "#333333",
+    points: [[-100, 1234]],
+  });
+  d.answer = "\u200B";
+  assert.throws(() => grade(questions[2], d));
+  d.answer = "3";
+  assert.equal(grade(questions[2], d), null);
 });

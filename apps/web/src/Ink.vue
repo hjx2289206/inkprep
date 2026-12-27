@@ -10,7 +10,8 @@ const props=defineProps<{paper:Paper;area?:'annotation'|'main'|'scratch';infinit
 const emit=defineEmits<{change:[paper:Paper];diagnose:[]}>()
 const s=useStudy()
 const paper=computed(()=>props.paper),tools=[PenLine,Highlighter,Eraser,Lasso,Hand],names=['笔','荧光笔','橡皮擦','圈选','移动']
-const tool=ref(0),color=ref('#272525'),width=ref(2.8),onlyPen=ref(false)
+const inspect=computed(()=>props.locked&&props.diagnostic)
+const tool=ref(inspect.value?3:0),color=ref('#272525'),width=ref(2.8),onlyPen=ref(false)
 const svg=ref<SVGSVGElement>(),frame=ref<HTMLElement>(),w=ref(720),h=ref(600)
 const origin=ref<Point>([0,0]),zoom=ref(1),ratio=computed(()=>props.infinite?zoom.value:w.value/720)
 const mobile=ref(matchMedia('(max-width: 600px)').matches)
@@ -69,7 +70,7 @@ function down(e:PointerEvent){
  }
  if(pointer!==-1)return
  pan=props.infinite&&(tool.value===4||read.value||e.pointerType==='touch'&&onlyPen.value)
- if(!pan&&(read.value||e.pointerType==='touch'&&onlyPen.value))return
+ if(!pan&&((read.value&&!inspect.value)||e.pointerType==='touch'&&onlyPen.value))return
  svg.value!.setPointerCapture(e.pointerId)
  pointer=e.pointerId;last=[e.clientX,e.clientY]
  if(pan)return
@@ -117,7 +118,8 @@ function end(e:PointerEvent){
  if(tool.value===3)p.selection=p.strokes.filter(l=>l.points.some(pt=>inside(pt,loop.value))).map(l=>l.id)
  if(tool.value===2)p.selection=p.selection.filter(id=>p.strokes.some(l=>l.id===id))
  current.value=undefined;line.value=undefined;loop.value=[]
- change(p)
+ if(inspect.value)emit("change",p)
+ else change(p)
 }
 function scale(factor:number,cx=w.value/2,cy=h.value/2,tx=cx,ty=cy){
  const [x,y]=origin.value,z=zoom.value
@@ -207,6 +209,7 @@ watch(()=>paper.value.selection.join(),()=>converting.value=false)
 </script>
 <template>
 <div class="ink" :class="{slack:!fixed&&!infinite&&!shown.auto}">
+<div v-if="inspect" class="tools"><button class="on" aria-label="圈选"><Lasso/></button><small>圈选原稿上的步骤进行复核</small></div>
 <div v-if="!read||infinite" class="tools">
 <strong>{{label}}</strong>
 <template v-if="!read">
@@ -221,7 +224,7 @@ watch(()=>paper.value.selection.join(),()=>converting.value=false)
 </template>
 <template v-if="infinite"><button aria-label="缩小" @click="scale(.8)"><Minus/></button>{{Math.round(zoom*100)}}%<button aria-label="放大" @click="scale(1.25)"><Plus/></button><button aria-label="显示全部" title="显示全部" @click="fit"><Maximize/></button><button aria-label="回到原点" @click="zoom=1;origin=[0,0]"><LocateFixed/></button></template>
 </div>
-<div class="row wrap selectActions" v-if="!read&&selected.length"><span>已圈选 {{selected.length}} 笔</span><button v-if="!related&&!(s.sheet?.attempt?.mode==='review'&&!s.sheet.attempt.finished)" @click="converting=!converting"><ScanText/>转换</button><button v-if="diagnostic" @click="emit('diagnose')">检查这一步</button><button @click="change({...paper,selection:[]})">取消圈选</button></div>
+<div class="row wrap selectActions" v-if="(!read||inspect)&&selected.length"><span>已圈选 {{selected.length}} 笔</span><button v-if="!read&&!related&&!(s.sheet?.attempt?.mode==='review'&&!s.sheet.attempt.finished)" @click="converting=!converting"><ScanText/>转换</button><button v-if="diagnostic" @click="emit('diagnose')">检查这一步</button><button @click="inspect?emit('change',{...paper,selection:[]}):change({...paper,selection:[]})">取消圈选</button></div>
 <div class="row wrap" :class="{note:converting}" v-if="!related&&!read&&!(s.sheet?.attempt?.mode==='review'&&!s.sheet.attempt.finished)">
 <ModelAction purpose="text" :area="area" :hidden="!converting" label="转换中英文" @result="add('text',$event)"/>
 <ModelAction purpose="latex" :area="area" :hidden="!converting" label="转换公式" @result="add('latex',$event)"/>
@@ -235,7 +238,7 @@ watch(()=>paper.value.selection.join(),()=>converting.value=false)
 </div>
 <div class="paper" ref="frame" :class="{infinite,fixed}" :style="{height:infinite?'max(440px, 68dvh)':shown.height*ratio+'px'}">
 <slot :scale="ratio"/>
-<svg class="surface" :aria-label="label" ref="svg" :viewBox="view.join(' ')" :style="{touchAction:infinite||!read&&!onlyPen&&tool!==4?'none':'pan-y'}" @pointerdown="down" @pointermove="move" @pointerup="end" @pointercancel="end">
+<svg class="surface" :aria-label="label" ref="svg" :viewBox="view.join(' ')" :style="{touchAction:infinite||inspect||!read&&!onlyPen&&tool!==4?'none':'pan-y'}" @pointerdown="down" @pointermove="move" @pointerup="end" @pointercancel="end">
 <g fill="none" stroke-linejoin="round" stroke-linecap="round">
 <path v-for="l in shown.strokes" :key="l.id" v-memo="[l,shown.selection.includes(l.id)]" :d="draw(l)" :stroke="shown.selection.includes(l.id)?'#7663ed':l.color" :stroke-opacity="l.width===16?.42:1" :stroke-width="l.width"/>
 <path v-if="line" :d="draw(line)" :stroke="line.color" :stroke-width="line.width" :opacity="line.width===16?.42:1"/>

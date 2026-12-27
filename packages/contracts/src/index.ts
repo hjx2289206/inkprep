@@ -62,9 +62,17 @@ export type Item = {
   formula: string;
   kind: "choice" | "integer" | "fraction" | "written";
   options?: string[];
+  hintCount?: number;
 };
 export type Feedback = {
+  id?: string;
   origin?: "model" | "rule";
+  excerpt?: Stroke[];
+  demonstrated?: string[];
+  focus?: string;
+  practice?: string;
+  independent?: boolean;
+  withdrawn?: boolean;
   time: number;
   revision: number;
   stage: string;
@@ -81,6 +89,8 @@ export type Attempt = {
   hints: string[];
   help: number;
   checked: boolean;
+  selfMistake?: number;
+  submittedRevision?: number;
   finished?: number;
   correct?: boolean | null;
   skipped?: boolean;
@@ -142,6 +152,7 @@ export const actions = z.discriminatedUnion("type", [
   z.object({ type: z.literal("resume"), id }),
   z.object({
     type: z.literal("feedback"),
+    original: z.boolean().optional(),
     ...current,
     source: z.array(id).min(1),
     confirmed: z.literal(true),
@@ -157,6 +168,7 @@ export const actions = z.discriminatedUnion("type", [
     item,
     flag: z.enum(["收藏", "不熟", "蒙对了"]),
   }),
+  z.object({ type: z.literal("withdraw"), id, feedback: id }),
   z.object({ type: z.literal("mistake"), id }),
   z.object({ type: z.literal("ai"), enabled: z.boolean() }),
 ]);

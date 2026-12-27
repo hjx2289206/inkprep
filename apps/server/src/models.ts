@@ -1,3 +1,4 @@
+import { recordStep } from "./steps";
 import { randomUUID } from "node:crypto";
 import {
   modelRequest,
@@ -202,8 +203,7 @@ export function models(sql: DB, engines: Engines, clock: () => number) {
       } else if (p.scope === "once")
         await tx`delete from model_grants where id=${input.grant}`;
       if (returning && input.purpose === "diagnose") {
-        const sheet = lookup(s, input.id),
-          a = sheet.attempt!;
+        const sheet = lookup(s, input.id);
         const known = opinion === "OK" || opinion === "ERROR";
         const message =
           opinion === "OK"
@@ -211,20 +211,14 @@ export function models(sql: DB, engines: Engines, clock: () => number) {
             : opinion === "ERROR"
               ? "这一步可能有误，请复核。"
               : "仅凭这一段还无法判断。";
-        a.feedback.push({
-          origin: "model",
-          time: clock(),
-          stage: "提交前",
-          message,
-          kind: known ? "check" : "unclear",
-          source: input.source,
-          revision: input.revision,
-          transcript: input.transcript,
-        });
-        if (known) {
-          a.checked = true;
-          a.help++;
-        }
+        recordStep(
+          sheet,
+          clock(),
+          input.source,
+          input.transcript,
+          { message, kind: known ? "check" : "unclear" },
+          "model",
+        );
         await tx`update sheets set body=${tx.json(sheet)} where owner=${who.user} and id=${input.id}`;
         await tx`insert into events(owner,op,kind,at_ms,fingerprint,outcome) values(${who.user},${input.op},'diagnose',${clock()},'model',${tx.json({ id: input.id })})`;
       }

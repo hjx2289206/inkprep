@@ -84,7 +84,10 @@ export const questions: Question[] = [
     solution: "化成 (2+1/n)/(1+2/n)，分子趋于 2，分母趋于 1，故极限为 2。",
   },
 ];
-export const items = questions.map(({ steps, key, solution, ...item }) => item);
+export const items = questions.map(({ steps, key, solution, ...item }) => ({
+  ...item,
+  hintCount: steps.length,
+}));
 export class Problem extends Error {
   constructor(
     message: string,
@@ -101,7 +104,14 @@ export function question(id: string) {
 export function grade(q: Question, d: Draft) {
   const value = d.answer.trim();
   if (q.kind === "written") {
-    if (!value && !d.main.strokes.length && !d.main.objects.length)
+    const readable = (s: string) => /[^\s\p{Cf}]/u.test(s);
+    const onPage = ([x, y]: number[]) =>
+      x >= 0 && x <= 720 && y >= 0 && y <= d.main.height + 15;
+    const ink = d.main.strokes.some((line) => line.points.some(onPage));
+    const blocks = d.main.objects.some(
+      (b) => onPage([b.x, b.y]) && readable(b.value),
+    );
+    if (!readable(value) && !ink && !blocks)
       throw new Problem("请在作答区写下解答");
     return null;
   }
