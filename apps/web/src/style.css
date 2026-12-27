@@ -57,8 +57,8 @@ aside p{color:var(--ink);line-height:1.85}aside h3{margin:12px 0}
 .tools button{min-width:35px;min-height:37px}.tools select{padding:4px;font-size:14px}
 .tools label,.extend label,.tools strong{font-size:14px;white-space:nowrap}.tools strong{padding-right:8px}
 .dot{width:15px;height:15px;border:none}.chosen{outline:1px solid var(--muted);outline-offset:3px}
-.block{position:absolute;top:0;left:0;transform-origin:0 0;touch-action:none;cursor:move;display:flex;align-items:center;background:var(--paper);font-size:20px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:600px}
-.block .katex-display{margin:0}.block button{opacity:.6}.block button svg{width:14px}
+.block{position:absolute;top:0;left:0;transform-origin:0 0;touch-action:none;cursor:move;display:flex;align-items:center;background:var(--paper);font-size:20px;white-space:pre-wrap;overflow-wrap:anywhere;width:max-content;max-width:680px}
+.block>span{min-width:0;overflow:auto;max-width:630px}.block .katex-display{margin:0}.block button{opacity:.6}.block button svg{width:14px}
 .extend{gap:8px;justify-content:space-between;border-top:1px dashed var(--muted);position:relative}
 .extend button{font-size:13px;background:none;border:0}
 .extend .grip{cursor:ns-resize;flex:1;touch-action:none;border-radius:0}

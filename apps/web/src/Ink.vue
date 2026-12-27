@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import {computed,onMounted,onUnmounted,ref,watch} from 'vue'
-import {Undo2,Redo2,PenLine,Highlighter,Eraser,Lasso,Hand,Trash2,Plus,Minus,GripHorizontal,Type,Sigma,ScanText,Move,Check,X,LocateFixed} from 'lucide-vue-next'
+import {computed,onMounted,onUnmounted,ref,watch,nextTick} from 'vue'
+import {Undo2,Redo2,PenLine,Highlighter,Eraser,Lasso,Hand,Trash2,Plus,Minus,GripHorizontal,Type,Sigma,ScanText,Maximize,Check,X,LocateFixed} from 'lucide-vue-next'
 import {blank,type Paper,type Point,type Stroke,type Block} from '@inkprep/contracts'
 import {uid,clone,useStudy} from './store'
 import ModelAction from './ModelAction.vue'
-import {math} from './math'
+import {math,validFormula} from './math'
+import {bounds,clamp,touchesStroke} from './inkGeometry'
 const props=defineProps<{paper:Paper;area?:'annotation'|'main'|'scratch';infinite?:boolean;fixed?:boolean;locked?:boolean;label:string;diagnostic?:boolean;related?:boolean}>()
 const emit=defineEmits<{change:[paper:Paper];diagnose:[]}>()
 const s=useStudy()
@@ -52,7 +53,11 @@ function at(e:PointerEvent):Point{
 }
 let pointer=-1,pan=false,last:Point=[0,0]
 const touches=new Map<number,Point>()
-const length=()=>{const [a,b]=[...touches.values()];return Math.hypot(a[0]-b[0],a[1]-b[1])}
+function pinch(){
+ const [a,b]=[...touches.values()]
+ const box=svg.value!.getBoundingClientRect()
+ return {x:(a[0]+b[0])/2-box.left,y:(a[1]+b[1])/2-box.top,length:Math.hypot(a[0]-b[0],a[1]-b[1])}
+}
 function down(e:PointerEvent){
  if(!props.infinite&&tool.value===4)return
  if(e.button!==0||e.pointerType==='touch'&&pointer!==-1&&line.value&&onlyPen.value)return
@@ -60,7 +65,7 @@ function down(e:PointerEvent){
  if(e.pointerType==='touch'&&props.infinite){
  touches.set(e.pointerId,[e.clientX,e.clientY])
  svg.value!.setPointerCapture(e.pointerId)
- if(touches.size>1){line.value=undefined;current.value=undefined;pointer=-1;return}
+ if(touches.size>1){line.value=undefined;current.value=undefined;loop.value=[];pointer=-1;return}
  }
  if(pointer!==-1)return
  pan=props.infinite&&(tool.value===4||read.value||e.pointerType==='touch'&&onlyPen.value)
@@ -77,9 +82,14 @@ function down(e:PointerEvent){
 }
 function move(e:PointerEvent){
  if(touches.size===2&&touches.has(e.pointerId)){
- const old=length();touches.set(e.pointerId,[e.clientX,e.clientY]);scale(length()/Math.max(1,old));return
+ const old=pinch()
+ touches.set(e.pointerId,[e.clientX,e.clientY])
+ const next=pinch()
+ scale(next.length/Math.max(1,old.length),old.x,old.y,next.x,next.y)
+ return
  }
  if(e.pointerId!==pointer)return
+ if(touches.has(pointer))touches.set(pointer,[e.clientX,e.clientY])
  if(pan){
  origin.value=[origin.value[0]-(e.clientX-last[0])/ratio.value,origin.value[1]-(e.clientY-last[1])/ratio.value];last=[e.clientX,e.clientY];return
  }
@@ -88,13 +98,13 @@ function move(e:PointerEvent){
  for(const sample of events.length?events:[e]){
  const p=at(sample)
  if(!props.infinite){
- p[0]=Math.min(720,Math.max(0,p[0]))
+ p[0]=clamp(p[0],720)
  if(!props.fixed&&draft.auto&&line.value&&p[1]>draft.height-36)draft.height+=300
- p[1]=Math.min(draft.height+(props.fixed?0:15),Math.max(0,p[1]))
+ p[1]=clamp(p[1],draft.height+(props.fixed?0:15))
  }
  if(line.value)line.value.points.push(p)
  else if(tool.value===3)loop.value.push(p)
- else if(tool.value===2)draft.strokes=draft.strokes.filter(l=>!l.points.some(pt=>Math.hypot(pt[0]-p[0],pt[1]-p[1])<14))
+ else if(tool.value===2)draft.strokes=draft.strokes.filter(l=>!touchesStroke(p,l,12/ratio.value))
  }
 }
 function end(e:PointerEvent){
@@ -109,35 +119,62 @@ function end(e:PointerEvent){
  current.value=undefined;line.value=undefined;loop.value=[]
  change(p)
 }
-function scale(factor:number){
- const [x,y,a,b]=view.value
- zoom.value=Math.min(5,Math.max(.15,zoom.value*factor))
- origin.value=[x+(a-w.value/zoom.value)/2,y+(b-h.value/zoom.value)/2]
+function scale(factor:number,cx=w.value/2,cy=h.value/2,tx=cx,ty=cy){
+ const [x,y]=origin.value,z=zoom.value
+ zoom.value=Math.min(6,Math.max(Math.min(.1,z),z*factor))
+ origin.value=[x+cx/z-tx/zoom.value,y+cy/z-ty/zoom.value]
 }
-let resizeY=0,startHeight=0
+function sizes(){return Array.from(frame.value!.querySelectorAll<HTMLElement>('.block'))}
+function fit(){
+ const b=bounds(paper.value.strokes,paper.value.objects,sizes())
+ if(!b){zoom.value=1;origin.value=[0,0];return}
+ zoom.value=Math.min(1,(w.value-48)/(b.width||1),(h.value-48)/(b.height||1))
+ origin.value=[(b.left+b.right-w.value/zoom.value)/2,(b.top+b.bottom-h.value/zoom.value)/2]
+}
+let resizeY=0,startHeight=0,minHeight=200
 function resize(e:PointerEvent){
  if(!current.value||!(e.currentTarget as Element).hasPointerCapture(e.pointerId))return
  const p=current.value
- let min=200
- for(const l of p.strokes)for(const pt of l.points)min=Math.max(min,pt[1]+8)
- for(const b of p.objects)min=Math.max(min,b.y+80)
- p.height=Math.max(min,startHeight+(e.clientY-resizeY)/ratio.value)
+ p.height=Math.max(minHeight,startHeight+(e.clientY-resizeY)/ratio.value)
 }
 function beginResize(e:PointerEvent){
  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
  current.value=snapshot();resizeY=e.clientY;startHeight=current.value.height
+ const b=bounds(current.value.strokes,current.value.objects,sizes())
+ minHeight=Math.max(200,(b?.bottom??0)+10)
 }
 function drop(){if(current.value){change(current.value);current.value=undefined}}
 const editing=ref<Block>()
+const invalid=computed(()=>editing.value?.kind==='latex'&&!!editing.value.value.trim()&&!validFormula(editing.value.value))
 function add(kind:Block['kind'],value=''){
  const [x,y,a,b]=view.value
- editing.value={id:uid(),kind,x:x+a*.26,y:y+b*.42,source:[...shown.value.selection],value,revision:s.sheet!.revision}
+ const selection=bounds(selected.value)
+ let left=selection?.left??x+a*.2,top=selection?selection.bottom+24:y+b*.25
+ if(!props.infinite)left=clamp(left,480)
+ const blocks=sizes()
+ shown.value.objects.forEach((obj,i)=>{
+   const height=blocks[i].offsetHeight
+   if(Math.abs(left-obj.x)<260&&top<obj.y+height&&top+50>obj.y)top=obj.y+height+12
+ })
+ if(props.fixed)top=clamp(top,paper.value.height-54)
+ editing.value={id:uid(),kind,x:left,y:top,source:[...shown.value.selection],value,revision:s.sheet!.revision}
 }
-function place(){
+async function place(){
  const p=snapshot(),b=editing.value!
  b.value=b.value.trim()
- if(!b.value)return
- p.objects=p.objects.filter(x=>x.id!==b.id).concat(clone(b));editing.value=undefined;change(p)
+ if(!b.value||invalid.value)return
+ const block=clone(b)
+ p.objects=p.objects.filter(x=>x.id!==b.id).concat(block);editing.value=undefined
+ current.value=p
+ await nextTick()
+ const el=sizes().at(-1)!
+ if(!props.infinite){
+ block.x=clamp(block.x,720-el.offsetWidth)
+ if(props.fixed)block.y=clamp(block.y,p.height-el.offsetHeight)
+ else p.height=Math.max(p.height,block.y+el.offsetHeight+12)
+ }
+ current.value=undefined
+ change(p)
 }
 let offset:Point=[0,0]
 function drag(e:PointerEvent,b:Block){
@@ -150,10 +187,19 @@ function shift(e:PointerEvent,b:Block){
  if(!(e.currentTarget as Element).hasPointerCapture(e.pointerId)||!current.value)return
  const [x,y]=at(e)
  const block=current.value.objects.find(a=>a.id===b.id)!
- block.x=props.infinite?x-offset[0]:Math.min(620,Math.max(0,x-offset[0]))
- block.y=props.infinite?y-offset[1]:Math.min(current.value.height-50,Math.max(0,y-offset[1]))
+ const el=e.currentTarget as HTMLElement
+ block.x=props.infinite?x-offset[0]:clamp(x-offset[0],720-el.offsetWidth)
+ block.y=props.infinite?y-offset[1]:clamp(y-offset[1],current.value.height-el.offsetHeight)
 }
-const observer=new ResizeObserver(()=>{w.value=frame.value!.clientWidth;h.value=frame.value!.clientHeight;mobile.value=matchMedia('(max-width: 600px)').matches})
+let initial=true
+const observer=new ResizeObserver(([entry])=>{
+ const {width,height}=entry.contentRect
+ if(width<48||height<48)return
+ if(!initial&&props.infinite)origin.value=[origin.value[0]+(w.value-width)/zoom.value/2,origin.value[1]+(h.value-height)/zoom.value/2]
+ w.value=width;h.value=height;mobile.value=matchMedia('(max-width: 600px)').matches
+ if(initial&&props.infinite)fit()
+ initial=false
+})
 onMounted(()=>observer.observe(frame.value!))
 onUnmounted(()=>observer.disconnect())
 const converting=ref(false)
@@ -173,7 +219,7 @@ watch(()=>paper.value.selection.join(),()=>converting.value=false)
 <button aria-label="清空" @click="change({...blank(paper.height),auto:paper.auto,generation:paper.generation+1})"><Trash2/></button>
 <label><input type="checkbox" v-model="onlyPen">仅用笔</label>
 </template>
-<template v-if="infinite"><button aria-label="缩小" @click="scale(.8)"><Minus/></button>{{Math.round(zoom*100)}}%<button aria-label="放大" @click="scale(1.25)"><Plus/></button><button aria-label="回到原点" @click="zoom=1;origin=[0,0]"><LocateFixed/></button></template>
+<template v-if="infinite"><button aria-label="缩小" @click="scale(.8)"><Minus/></button>{{Math.round(zoom*100)}}%<button aria-label="放大" @click="scale(1.25)"><Plus/></button><button aria-label="显示全部" title="显示全部" @click="fit"><Maximize/></button><button aria-label="回到原点" @click="zoom=1;origin=[0,0]"><LocateFixed/></button></template>
 </div>
 <div class="row wrap selectActions" v-if="!read&&selected.length"><span>已圈选 {{selected.length}} 笔</span><button v-if="!related&&!(s.sheet?.attempt?.mode==='review'&&!s.sheet.attempt.finished)" @click="converting=!converting"><ScanText/>转换</button><button v-if="diagnostic" @click="emit('diagnose')">检查这一步</button><button @click="change({...paper,selection:[]})">取消圈选</button></div>
 <div class="row wrap" :class="{note:converting}" v-if="!related&&!read&&!(s.sheet?.attempt?.mode==='review'&&!s.sheet.attempt.finished)">
@@ -184,7 +230,7 @@ watch(()=>paper.value.selection.join(),()=>converting.value=false)
 <div v-if="editing" class="note">
 <label>{{editing.kind==='latex'?'LaTeX 公式':'文字'}}<input v-model="editing.value" maxlength="2500" @keyup.enter="place"/></label>
 <div v-if="editing.kind==='latex'" v-html="math(editing.value)"></div>
-<button @click="place"><Check/>放到画布</button> <button @click="editing=undefined"><X/>取消</button>
+<p v-if="invalid">公式还没写完整，请检查括号或命令。</p><button :disabled="invalid||!editing.value.trim()" @click="place"><Check/>放到画布</button> <button @click="editing=undefined"><X/>取消</button>
 <button v-if="paper.objects.some(b=>b.id===editing?.id)" @click="change({...paper,objects:paper.objects.filter(b=>b.id!==editing?.id)});editing=undefined">移除</button>
 </div>
 <div class="paper" ref="frame" :class="{infinite,fixed}" :style="{height:infinite?'max(440px, 68dvh)':shown.height*ratio+'px'}">
@@ -195,7 +241,7 @@ watch(()=>paper.value.selection.join(),()=>converting.value=false)
 <path v-if="line" :d="draw(line)" :stroke="line.color" :stroke-width="line.width" :opacity="line.width===16?.42:1"/>
 <polygon v-if="loop.length" :points="loop.join(' ')" stroke="#7067da" stroke-dasharray="6 4" stroke-width="2"/>
 </g></svg>
-<div class="block" v-for="b in shown.objects" :key="b.id" :style="{transform:'translate('+((b.x-view[0])*ratio)+'px,'+((b.y-view[1])*ratio)+'px) scale('+ratio+')'}" @pointerdown="drag($event,b)" @pointermove="shift($event,b)" @pointerup="drop" @pointercancel="drop" @dblclick="!read&&(editing=clone(b))">
+<div class="block" v-for="b in shown.objects" :key="b.id" :style="{pointerEvents:read?'none':undefined,transform:'translate('+((b.x-view[0])*ratio)+'px,'+((b.y-view[1])*ratio)+'px) scale('+ratio+')'}" @pointerdown="drag($event,b)" @pointermove="shift($event,b)" @pointerup="drop" @pointercancel="drop" @dblclick="!read&&(editing=clone(b))">
 <span v-if="b.kind==='text'">{{b.value}}</span><span v-else v-html="math(b.value)"></span>
 <button v-if="!read" class="plain" aria-label="编辑内容" @pointerdown.stop @click="editing=clone(b)"><PenLine :size="14"/></button>
 </div>
