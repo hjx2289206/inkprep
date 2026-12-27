@@ -12,6 +12,7 @@
     "build": "vue-tsc --noEmit && vite build apps/web",
     "test": "tsx --test tests/unit/*.test.ts",
     "test:e2e": "vite build apps/web --logLevel error && playwright test",
+    "test:webkit": "PLAYWRIGHT_BROWSERS_PATH=$PWD/node_modules/.playwright INKPREP_WEBKIT=1 pnpm test:e2e",
     "preflight": "node scripts/preflight.mjs"
   },
   "devDependencies": {

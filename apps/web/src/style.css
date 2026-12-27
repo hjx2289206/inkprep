@@ -508,6 +508,8 @@ aside h3 {
   color: var(--muted);
 }
 .tools {
+  user-select: none;
+  -webkit-user-select: none;
   background: var(--paper);
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);

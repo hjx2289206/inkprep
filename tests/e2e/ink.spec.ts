@@ -1,6 +1,6 @@
 import { test, expect, login, newDevice, button, click, write, lasso, clock, monday } from "./study";
 
-test("独立笔记，负坐标平移、缩放及跨端恢复", async ({ page: p, browser }) => {
+test("独立笔记，负坐标平移、缩放及跨端恢复", { tag: "@cdp" }, async ({ page: p, browser }) => {
   const email = await login(p);
   await click(p, "资料库");
   await p.getByPlaceholder("选择或填写笔记本名称").fill("数学");
@@ -247,7 +247,7 @@ test("异端清空会结束旧撤销链，正在写的一笔仍按原版本另�
   await other.close();
 });
 
-test("触控笔优先于手掌，画圆扩展旋转后保持比例，移动工具滚纸", async ({ page: p }) => {
+test("触控笔优先于手掌，画圆扩展旋转后保持比例，移动工具滚纸", { tag: "@cdp" }, async ({ page: p }) => {
   await p.setViewportSize({ width: 820, height: 1180 });
   await login(p);
   await click(p, "开始练习");
@@ -526,7 +526,7 @@ test("在纸内拖动选区、复制和移除，未选笔迹与公式保持原�
   await other.close();
 });
 
-test("边写边碰到公式不移位，清空不留下旧编辑框", async ({ page: p }) => {
+test("边写边碰到公式不移位，清空不留下旧编辑框", { tag: "@cdp" }, async ({ page: p }) => {
   await p.setViewportSize({ width: 820, height: 1180 });
   await login(p);
   await click(p, "开始练习");

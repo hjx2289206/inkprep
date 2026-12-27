@@ -160,7 +160,7 @@ test("暂存失败不能切换，登录失效隐藏原稿且不展示上一账�
   await expect(p.locator("input[type=email]")).toHaveValue("");
 });
 
-test("同一浏览器换账号后，挂起的旧标签恢复时不显示私人内容", async ({ page: p }) => {
+test("同一浏览器换账号后，挂起的旧标签恢复时不显示私人内容", { tag: "@cdp" }, async ({ page: p }) => {
   await login(p);
   await click(p, "开始练习");
   await write(p);

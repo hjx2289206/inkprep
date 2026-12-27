@@ -98,12 +98,14 @@ function inside([x, y]: Point, path: Point[]) {
   return yes;
 }
 const draw = (l: Stroke) => "M" + l.points.join(" L") + " l0.01 0.01";
-function at(e: PointerEvent): Point {
-  const box = svg.value!.getBoundingClientRect();
-  return [
-    (e.clientX - box.left) / ratio.value + view.value[0],
-    (e.clientY - box.top) / ratio.value + view.value[1],
-  ];
+// 同一笔使用落笔时的坐标系，移动过程中不反复读取正在变化的布局。
+let at: (event: PointerEvent) => Point;
+function startPoint(e: PointerEvent) {
+  const { left, top } = svg.value!.getBoundingClientRect();
+  const [x, y] = view.value;
+  const scale = ratio.value;
+  at = (ev) => [x + (ev.clientX - left) / scale, y + (ev.clientY - top) / scale];
+  return at(e);
 }
 let pointer = -1,
   pan = false,
@@ -152,7 +154,7 @@ function down(e: PointerEvent) {
   pointer = e.pointerId;
   last = [e.clientX, e.clientY];
   if (pan) return;
-  const p = at(e);
+  const p = startPoint(e);
   current.value = snapshot();
   if (
     !props.infinite &&
@@ -356,7 +358,7 @@ async function place() {
 let offset: Point = [0, 0];
 function drag(e: PointerEvent, b: Block) {
   if (!beginDrag(e)) return;
-  const p = at(e);
+  const p = startPoint(e);
   offset = [p[0] - b.x, p[1] - b.y];
 }
 function shift(e: PointerEvent, b: Block) {
@@ -547,7 +549,7 @@ watch(
       class="paper"
       ref="frame"
       :class="{ infinite, fixed }"
-      :style="{ height: infinite ? 'max(440px, 68dvh)' : shown.height * ratio + 'px' }"
+      :style="infinite ? { height: 'max(440px, 68dvh)' } : { aspectRatio: '720 / ' + shown.height }"
     >
       <slot :scale="ratio" />
       <svg
