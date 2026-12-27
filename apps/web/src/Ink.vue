@@ -1,24 +1,26 @@
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref,watch,watchEffect,nextTick} from 'vue'
-import {Undo2,Redo2,PenLine,Highlighter,Eraser,Lasso,Hand,Trash2,Plus,Minus,GripHorizontal,Type,Sigma,ScanText,Maximize,Check,X,LocateFixed,Ellipsis} from 'lucide-vue-next'
+import {PenLine,Plus,Minus,GripHorizontal,ScanText,Maximize,Check,X,LocateFixed} from 'lucide-vue-next'
 import type {Paper,Point,Stroke,Block} from '@inkprep/contracts'
 import {blank} from '@inkprep/contracts/paper'
 import {uid,clone,useStudy} from './store'
 import ModelAction from './ModelAction.vue'
+import InkToolbar from './InkToolbar.vue'
 import NewPage from './NewPage.vue'
 import {math,validFormula} from './math'
 import {bounds,clamp,touchesStroke,copyPaper} from './inkGeometry'
 const props=defineProps<{paper:Paper;area?:'annotation'|'main'|'scratch';infinite?:boolean;fixed?:boolean;locked?:boolean;label:string;diagnostic?:boolean;related?:boolean}>()
 const emit=defineEmits<{change:[paper:Paper];diagnose:[]}>()
 const s=useStudy()
-const paper=computed(()=>props.paper),tools=[PenLine,Highlighter,Eraser,Lasso,Hand],names=['笔','荧光笔','橡皮擦','圈选','移动']
+const paper=computed(()=>props.paper)
 const inspect=computed(()=>props.locked&&props.diagnostic)
 const tool=ref(inspect.value?3:0),color=ref('#272525'),width=ref(2.8)
 const svg=ref<SVGSVGElement>(),frame=ref<HTMLElement>(),w=ref(720),h=ref(600)
-const colors=['#272525','#5955bd','#a47a48']
-const expanded=ref(false)
-const compact=computed(()=>w.value<(props.infinite?955:775))
-const showColors=computed(()=>w.value>=(props.infinite?820:585))
+const menu=ref<HTMLElement>()
+function clear(){
+ const p=paper.value
+ change({...blank(p.height),auto:p.auto,generation:p.generation+1})
+}
 const origin=ref<Point>([0,0]),zoom=ref(1),ratio=computed(()=>props.infinite?zoom.value:w.value/720)
 const mobile=ref(matchMedia('(max-width: 600px)').matches)
 const read=computed(()=>props.locked||props.infinite&&mobile.value)
@@ -159,6 +161,8 @@ function beginResize(e:PointerEvent){
 }
 function drop(){if(current.value){change(current.value);current.value=undefined}}
 const editing=ref<Block>()
+const editor=ref<HTMLElement>()
+watch(editing,async b=>{if(b){await nextTick();editor.value?.focus({preventScroll:true});editor.value?.scrollIntoView({block:"nearest"})}})
 watchEffect((cleanup)=>{
  if(current.value||editing.value)cleanup(s.holdDraft())
 },{flush:'sync'})
@@ -166,7 +170,11 @@ const invalid=computed(()=>editing.value?.kind==='latex'&&!!editing.value.value.
 function add(kind:Block['kind'],value=''){
  const [x,y,a,b]=view.value
  const selection=bounds(selected.value)
- let left=selection?.left??x+a*.2,top=selection?selection.bottom+24:y+b*.25
+ const box=frame.value!.getBoundingClientRect()
+ const topEdge=Math.max(0,menu.value!.getBoundingClientRect().bottom-box.top)
+ const visible=Math.max(0,Math.min(box.height,innerHeight-box.top-80)-topEdge)
+ const start=props.infinite?y+b*.25:(topEdge+visible*.25)/ratio.value
+ let left=selection?.left??x+a*.2,top=selection?selection.bottom+24:start
  if(!props.infinite)left=clamp(left,480)
  const blocks=sizes()
  shown.value.objects.forEach((obj,i)=>{
@@ -192,6 +200,11 @@ async function place(){
  }
  current.value=undefined
  change(p)
+ await nextTick()
+ if(props.infinite||!el.isConnected)return
+ const box=el.getBoundingClientRect()
+ if(box.top<menu.value!.getBoundingClientRect().bottom||box.bottom>innerHeight-80)
+   el.scrollIntoView({block:'center'})
 }
 let offset:Point=[0,0]
 function drag(e:PointerEvent,b:Block){
@@ -220,41 +233,32 @@ const observer=new ResizeObserver(([entry])=>measure(entry.contentRect))
 onMounted(()=>{measure(frame.value!.getBoundingClientRect());observer.observe(frame.value!)})
 onUnmounted(()=>observer.disconnect())
 const converting=ref(false),excerpt=ref(false)
-watch(tool,()=>expanded.value=false)
+const canConvert=computed(()=>!props.related&&!read.value&&!(s.sheet?.attempt?.mode==='review'&&!s.sheet.attempt.finished))
 watch(()=>paper.value.selection.join(),()=>{converting.value=false;excerpt.value=false})
 </script>
 <template>
 <div class="ink" :class="{questionInk:fixed,slack:!fixed&&!infinite&&!shown.auto}">
-<div v-if="inspect" class="tools"><button class="on" aria-label="圈选"><Lasso/></button><small>圈选原稿上的步骤进行复核</small></div>
-<div v-if="!read||infinite" class="tools" :class="{compact}">
-<strong>{{label}}</strong>
-<template v-if="!read">
-<button aria-label="撤销" :disabled="!past" @click="undo()"><Undo2/></button><button aria-label="重做" :disabled="!ahead" @click="undo(true)"><Redo2/></button>
-<i/><template v-for="(icon,i) in tools"><button  :aria-label="names[i]" :title="names[i]" :class="{on:tool===i}" @click="tool=i"><component :is="icon"/></button></template>
-<i/>
-<template v-if="showColors"><button v-for="c in colors" :key="c" :aria-label="'墨色 '+c" @click="color=c;tool=0"><span class="dot" :class="{chosen:c===color}" :style="{background:c}"/></button></template>
-<button v-if="compact" class="moreTools" title="墨色、粗细和插入" aria-label="更多工具" :aria-expanded="expanded" :class="{selected:expanded}" @click="expanded=!expanded"><Ellipsis/></button>
-<div v-if="!compact||expanded" class="extraTools">
-<button v-for="c in showColors?[]:colors" :key="c" :aria-label="'墨色 '+c" @click="color=c;tool=0"><span class="dot" :class="{chosen:c===color}" :style="{background:c}"/></button>
-<select v-model.number="width" aria-label="粗细"><option :value="1.6">细</option><option :value="2.8">中</option><option :value="5">粗</option></select>
-<button aria-label="插入文字" @click="add('text');expanded=false"><Type/></button><button aria-label="插入公式" @click="add('latex');expanded=false"><Sigma/></button>
-<button aria-label="清空" @click="change({...blank(paper.height),auto:paper.auto,generation:paper.generation+1})"><Trash2/></button>
-<label><input type="checkbox" v-model="s.penOnly">仅用笔</label></div>
-</template>
+<div class="inkMenu" ref="menu">
+<InkToolbar :label="label" :infinite="infinite" :inspect="inspect" :read="read"
+ :space="w" :past="past" :ahead="ahead" v-model:tool="tool" v-model:color="color" v-model:width="width"
+ @undo="undo()" @redo="undo(true)" @clear="clear" @insert="add">
 <div class="zoomTools" v-if="infinite"><button aria-label="缩小" @click="scale(.8)"><Minus/></button>{{Math.round(zoom*100)}}%<button aria-label="放大" @click="scale(1.25)"><Plus/></button><button aria-label="显示全部" title="显示全部" @click="fit"><Maximize/></button><button aria-label="回到原点" @click="zoom=1;origin=[0,0]"><LocateFixed/></button></div>
-</div>
-<div class="row wrap selectActions" v-if="(!read||inspect)&&selected.length"><span>已圈选 {{selected.length}} 笔</span><button v-if="!read&&!related&&!(s.sheet?.attempt?.mode==='review'&&!s.sheet.attempt.finished)" @click="converting=!converting"><ScanText/>转换</button><button v-if="!read&&!related&&!s.guest&&area&&s.sheet?.attempt&&(s.sheet.attempt.mode!=='review'||s.sheet.attempt.finished)" @click="excerpt=!excerpt">{{excerpt?'取消摘录':'摘录到笔记'}}</button><button v-if="diagnostic" @click="emit('diagnose')">检查这一步</button><button @click="inspect?emit('change',{...paper,selection:[]}):change({...paper,selection:[]})">取消圈选</button></div>
+</InkToolbar>
+<div class="inkDetails">
+<div class="row wrap selectActions" v-if="(!read||inspect)&&selected.length"><span>已圈选 {{selected.length}} 笔</span><button v-if="canConvert" @click="converting=!converting;excerpt=false"><ScanText/>转换</button><button v-if="canConvert&&!s.guest&&area&&s.sheet?.attempt" @click="excerpt=!excerpt;converting=false">{{excerpt?'取消摘录':'摘录到笔记'}}</button><button v-if="diagnostic" @click="emit('diagnose')">检查这一步</button><button @click="inspect?emit('change',{...paper,selection:[]}):change({...paper,selection:[]})">取消圈选</button></div>
 <NewPage v-if="excerpt" class="note" :area="area"/>
-<div class="row wrap" :class="{note:converting}" v-if="!related&&!read&&!(s.sheet?.attempt?.mode==='review'&&!s.sheet.attempt.finished)">
+<div class="row wrap" :class="{note:converting}" v-if="canConvert">
 <ModelAction purpose="text" :area="area" :hidden="!converting" label="转换中英文" @result="add('text',$event)"/>
 <ModelAction purpose="latex" :area="area" :hidden="!converting" label="转换公式" @result="add('latex',$event)"/>
 <template v-if="converting"><span v-if="!s.overview?.ocr">识别暂未开启，可对照原稿录入。</span> <button @click="add('text')">录入文字</button> <button @click="add('latex')">录入 LaTeX</button></template>
 </div>
 <div v-if="editing" class="note">
-<label>{{editing.kind==='latex'?'LaTeX 公式':'文字'}}<input v-model="editing.value" maxlength="2500" @keyup.enter="place"/></label>
+<label>{{editing.kind==='latex'?'LaTeX 公式':'文字'}}<input ref="editor" v-model="editing.value" maxlength="2500" @keyup.enter="place"/></label>
 <div v-if="editing.kind==='latex'" v-html="math(editing.value)"></div>
 <p v-if="invalid">公式还没写完整，请检查括号或命令。</p><button :disabled="invalid||!editing.value.trim()" @click="place"><Check/>放到画布</button> <button @click="editing=undefined"><X/>取消</button>
 <button v-if="paper.objects.some(b=>b.id===editing?.id)" @click="change({...paper,objects:paper.objects.filter(b=>b.id!==editing?.id)});editing=undefined">移除</button>
+</div>
+</div>
 </div>
 <div class="paper" ref="frame" :class="{infinite,fixed}" :style="{height:infinite?'max(440px, 68dvh)':shown.height*ratio+'px'}">
 <slot :scale="ratio"/>

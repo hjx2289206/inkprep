@@ -52,7 +52,12 @@ aside p{color:var(--ink);line-height:1.85}aside h3{margin:12px 0}
 .slack .surface{overflow:visible}
 .slack .paper{overflow:clip;overflow-clip-margin:18px}
 .slack .extend{margin-top:15px}
-.tools{position:sticky;top:0;z-index:2;background:var(--paper);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:7px 0;flex-wrap:wrap;gap:3px}
+.inkMenu{position:sticky;top:0;z-index:3;background:var(--paper)}
+.inkDetails{max-height:45dvh;overflow:auto}
+.inkDetails .note,.inkDetails .selectActions{margin-block:6px;padding:8px}
+.selectActions button{padding:5px 10px;font-size:14px}
+.selectActions span{font-size:14px;color:var(--muted)}
+.tools{background:var(--paper);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:7px 0;flex-wrap:wrap;gap:3px}
 .tools i{border-left:1px solid var(--line);height:22px;margin:0 5px}
 .tools button{min-width:35px;min-height:37px}.tools select{padding:4px;font-size:14px}
 .tools label,.extend label,.tools strong{font-size:14px;white-space:nowrap}.tools strong{padding-right:8px}
