@@ -1,0 +1,26 @@
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: inkprep
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: inkprep_dev
+    volumes: [inkprep:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD","pg_isready","-U","inkprep","-d","inkprep_dev"]
+      interval: 3s
+      retries: 15
+  app:
+    build: .
+    ports: ["127.0.0.1:3418:3418"]
+    environment:
+      PGHOST: db
+      PGUSER: inkprep
+      PGDATABASE: inkprep_dev
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      HOST: 0.0.0.0
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  inkprep: {}

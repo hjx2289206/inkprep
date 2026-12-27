@@ -1,0 +1,23 @@
+{
+  "name": "inkprep-workspace",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.33.0",
+  "scripts": {
+    "dev": "concurrently -k \"tsx apps/server/src/index.ts\" \"vite apps/web\"",
+    "build": "vue-tsc --noEmit && vite build apps/web",
+    "test": "tsx --test tests/unit/*.test.ts",
+    "test:e2e": "playwright test",
+    "preflight": "node scripts/preflight.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^22.15.0",
+    "concurrently": "^9.1.2",
+    "tsx": "^4.20.0",
+    "typescript": "~5.9.3",
+    "vue-tsc": "^3.4.1",
+    "vite": "^6.4.6",
+    "prettier": "^3.5.0"
+  }
+}
