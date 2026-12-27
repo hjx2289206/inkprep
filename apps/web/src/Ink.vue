@@ -333,11 +333,13 @@ async function place() {
   b.value = b.value.trim();
   if (!b.value || invalid.value) return;
   const block = clone(b);
-  p.objects = p.objects.filter((x) => x.id !== b.id).concat(block);
+  const previous = p.objects.findIndex((x) => x.id === b.id);
+  const index = previous < 0 ? p.objects.length : previous;
+  p.objects[index] = block;
   editing.value = undefined;
   current.value = p;
   await nextTick();
-  const el = sizes().at(-1)!;
+  const el = sizes()[index];
   if (!props.infinite) {
     block.x = clamp(block.x, 720 - el.offsetWidth);
     if (props.fixed) block.y = clamp(block.y, p.height - el.offsetHeight);
@@ -504,7 +506,20 @@ watch(
         <div v-if="editing" class="note">
           <label>
             {{ editing.kind === "latex" ? "LaTeX 公式" : "文字" }}
-            <input ref="editor" v-model="editing.value" maxlength="2500" @keyup.enter="place" />
+            <textarea
+              v-if="editing.kind === 'text'"
+              ref="editor"
+              v-model="editing.value"
+              rows="2"
+              maxlength="2500"
+            />
+            <input
+              v-else
+              ref="editor"
+              v-model="editing.value"
+              maxlength="2500"
+              @keydown.enter="!$event.isComposing && place()"
+            />
           </label>
           <div v-if="editing.kind === 'latex'" v-html="math(editing.value)"></div>
           <p v-if="invalid">公式还没写完整，请检查括号或命令。</p>

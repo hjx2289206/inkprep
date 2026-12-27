@@ -1,4 +1,4 @@
-import { test, expect, login, button, click, write, lasso } from "./study";
+import { test, expect, login, newDevice, button, click, write, lasso } from "./study";
 
 test("手写转文字与公式，逐次或同页授权、撤销与重开（模拟）", async ({ page: p }) => {
   let count = 0;
@@ -163,4 +163,50 @@ test("改写转写后丢弃迟到意见，重开也不计核对（模拟）", as
   expect([calls, applied]).toEqual([1, 0]);
   await click(p, "提交本题");
   await expect(p.getByRole("heading", { name: "已交卷" })).toBeVisible();
+});
+
+test("模拟识别失败后手动整理中英文和公式，跨端保留换行与次序", async ({ page: p, browser }) => {
+  const email = await login(p);
+  await click(p, "开始练习");
+  await write(p);
+  await write(p, "草稿纸", 240);
+  await lasso(p, "草稿纸");
+  const strokes = p.locator("svg[aria-label=草稿纸] path");
+  const original = await strokes.evaluateAll((lines) => lines.map((l) => l.getAttribute("d")));
+  let calls = 0;
+  await p.route("**/api/model", async (route) => {
+    calls++;
+    await route.fulfill({ status: 503, json: { error: "这次没有收到结果，原稿已保留" } });
+  });
+  await click(p, "转换");
+  await click(p, "转换中英文");
+  await click(p, "确认发送");
+  await expect(p.getByText("这次没有收到结果，原稿已保留")).toBeVisible();
+  await expect(p.getByText("已圈选 1 笔")).toBeVisible();
+  await click(p, "录入文字");
+  const first = "先化简\nSimplify first";
+  const field = p.getByLabel("文字", { exact: true });
+  await field.fill(first);
+  await expect(field).toHaveValue(first);
+  await click(p, "放到画布");
+  await click(p, "录入 LaTeX");
+  await p.getByLabel("LaTeX 公式").fill("a^2-b^2");
+  await click(p, "放到画布");
+  await click(p, "编辑内容");
+  await field.fill(first + ".");
+  await click(p, "放到画布");
+  await click(p, "返回");
+  const phone = await newDevice(browser, true);
+  await login(phone, email, false);
+  await click(phone, "继续练习");
+  const blocks = phone.locator(".block");
+  expect(await blocks.first().locator(":scope > span").textContent()).toBe(first + ".");
+  await expect(blocks.nth(1).locator("annotation")).toHaveText("a^2-b^2");
+  expect(
+    await phone
+      .locator("svg[aria-label=草稿纸] path")
+      .evaluateAll((lines) => lines.map((l) => l.getAttribute("d"))),
+  ).toEqual(original);
+  expect(calls).toBe(1);
+  await phone.close();
 });
