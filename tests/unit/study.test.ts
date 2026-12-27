@@ -35,12 +35,7 @@ async function client() {
     "x-user": result.json().user,
   };
   const receipts = new Map<string, string>();
-  return async (
-    action: Action,
-    status = 200,
-    op = randomUUID(),
-    useReceipt = true,
-  ) => {
+  return async (action: Action, status = 200, op = randomUUID(), useReceipt = true) => {
     const r = await api.inject({
       method: "POST",
       url: "/api/study",
@@ -49,9 +44,7 @@ async function client() {
         op,
         action,
         receipt:
-          useReceipt && "id" in action && action.type !== "history"
-            ? receipts.get(action.id)
-            : undefined,
+          useReceipt && "id" in action && action.type !== "history" ? receipts.get(action.id) : undefined,
       },
     });
     assert.equal(r.statusCode, status, r.body);
@@ -62,12 +55,7 @@ async function client() {
 }
 const item = "root.v1";
 const open = { type: "open", mode: "practice", item } as const;
-const submit = (
-  id: string,
-  answer: string,
-  help = 0,
-  revision = 0,
-): Action => ({
+const submit = (id: string, answer: string, help = 0, revision = 0): Action => ({
   type: "submit",
   id,
   revision,
@@ -95,10 +83,7 @@ test("领提示重放、提前练习、跨端隔离和迟到旧稿", async () =>
   const review = { ...open, mode: "review" } as const;
   await send(review, 409);
   const early = await send(open);
-  assert.equal(
-    (await send(submit(early.sheet!.id, "1/2"))).overview.due[item],
-    monday + day,
-  );
+  assert.equal((await send(submit(early.sheet!.id, "1/2"))).overview.due[item], monday + day);
   time += 60000;
   const re = await send(review),
     rid = re.sheet!.id;
@@ -118,23 +103,14 @@ test("领提示重放、提前练习、跨端隔离和迟到旧稿", async () =>
   assert.equal((await send(late, 200, key)).overview.due[item], due);
   time = due;
   const next = await send(review);
-  assert.equal(
-    (await send(submit(next.sheet!.id, "1/2"))).overview.due[item],
-    undefined,
-  );
-  assert.equal(
-    (await send({ type: "history", id })).sheet!.snapshot!.answer,
-    "2/4",
-  );
+  assert.equal((await send(submit(next.sheet!.id, "1/2"))).overview.due[item], undefined);
+  assert.equal((await send({ type: "history", id })).sheet!.snapshot!.answer, "2/4");
 });
 test("并发提交和身份隔离，重复投递只有一份首答", async () => {
   const send = await client(),
     other = await client();
   const { id } = (await send(open)).sheet!;
-  const [a, b] = await Promise.all([
-    send(submit(id, "2")),
-    send(submit(id, "3")),
-  ]);
+  const [a, b] = await Promise.all([send(submit(id, "2")), send(submit(id, "3"))]);
   assert.equal([a, b].filter((r) => r.conflict).length, 1);
   const x = (await send({ type: "history", id })).sheet!;
   assert.equal(x.copies.length, 1);
@@ -142,10 +118,7 @@ test("并发提交和身份隔离，重复投递只有一份首答", async () =>
   await other({ type: "history", id }, 403);
   const due = time + day;
   time += 1000;
-  assert.equal(
-    (await send({ type: "history", id })).overview.due[item],
-    due + 1000,
-  );
+  assert.equal((await send({ type: "history", id })).overview.due[item], due + 1000);
 });
 test("手写复练只交有效原稿，订正与原稿分离", async () => {
   const send = await client(),
@@ -183,10 +156,7 @@ test("手写复练只交有效原稿，订正与原稿分离", async () => {
   assert.equal(updated.sheet?.snapshot?.main.strokes.length, 1);
 });
 test("按账号时间凌晨四点切日，分数精确判定", () => {
-  assert.equal(
-    studyDay(monday + 8 * 3600000 - 1, "Asia/Shanghai"),
-    "2026-12-21",
-  );
+  assert.equal(studyDay(monday + 8 * 3600000 - 1, "Asia/Shanghai"), "2026-12-21");
   assert.equal(studyDay(monday + 8 * 3600000, "Asia/Shanghai"), "2026-12-22");
   assert.equal(
     grade(questions[0], {
@@ -250,15 +220,10 @@ test("步骤依据按交卷阶段隔离，正误、具体帮助、自核与补�
   const result = await send({ ...feedback, transcript, detail: false });
   assert.equal(result.sheet?.attempt?.checked, true);
   assert.equal(result.sheet?.attempt?.assisted, false);
-  assert.equal(
-    result.sheet?.attempt?.feedback.at(-1)?.message,
-    "这段推导有误。",
-  );
+  assert.equal(result.sheet?.attempt?.feedback.at(-1)?.message, "这段推导有误。");
   const help = await send({ ...feedback, transcript, help: 1 });
   assert.equal(help.sheet?.attempt?.feedback.at(-1)?.practice, "variant.v1");
-  assert.deepEqual(help.sheet?.attempt?.feedback.at(-1)?.demonstrated, [
-    "正弦基本极限",
-  ]);
+  assert.deepEqual(help.sheet?.attempt?.feedback.at(-1)?.demonstrated, ["正弦基本极限"]);
   await send({ ...submit(id, "", 2, 1), draft } as Action);
   await send({ type: "save", id, revision: 2, draft: empty() });
   await send({ ...feedback, revision: 3, help: 2 }, 422);
@@ -405,8 +370,7 @@ test("笔记摘录按来源隔离，查看旧解法才重新计时", async () =>
   const book = await send({ type: "book", title: "微积分" });
   assert.equal(book.overview.books.length, 1);
   assert.equal(book.overview.pages.length, 0);
-  const free = (await send({ type: "page", book: "微积分", title: "空白页" }))
-    .sheet!;
+  const free = (await send({ type: "page", book: "微积分", title: "空白页" })).sheet!;
   const { id } = (await send(open)).sheet!;
   const draft = empty();
   const mark = randomUUID();
@@ -439,12 +403,7 @@ test("笔记摘录按来源隔离，查看旧解法才重新计时", async () =>
   time += day - 7200000;
   const simple = await send({ type: "note", id: free.id });
   assert.equal(simple.overview.due[item], monday + day);
-  const opened = await send(
-    { type: "note", id: copy.id },
-    200,
-    randomUUID(),
-    false,
-  );
+  const opened = await send({ type: "note", id: copy.id }, 200, randomUUID(), false);
   assert.equal(opened.overview.due[item], time + day);
   time += day;
   const review = await send({ ...open, mode: "review" });
@@ -459,4 +418,26 @@ test("笔记摘录按来源隔离，查看旧解法才重新计时", async () =>
   const restored = await send({ type: "note", id: copy.id });
   assert.deepEqual(restored.sheet?.draft.main.strokes, copy.draft.main.strokes);
   assert.equal(restored.overview.due[item], undefined);
+});
+
+test("确认已完成的保存不重新展示后来交卷的题目，也不推迟复测", async () => {
+  time = monday;
+  const send = await client();
+  const id = (await send(open)).sheet!.id;
+  const op = randomUUID();
+  const save = { type: "save", id, revision: 0, draft: { ...empty(), answer: "2" } } as const;
+  await send(save, 200, op);
+  await send(submit(id, "2", 0, 1));
+  time += 120000;
+  const seen = await send(save, 200, op, false);
+  assert.equal(seen.sheet, undefined);
+  assert.equal(seen.overview.due[item], monday + day);
+  time = monday + day;
+  const current = (await send({ ...open, mode: "review" })).sheet!;
+  const masked = await send(save, 200, op, false);
+  assert.equal(masked.sheet, undefined);
+  assert.deepEqual(
+    masked.overview.history.map((row) => row.id),
+    [current.id],
+  );
 });

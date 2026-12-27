@@ -2,17 +2,9 @@ import postgres from "postgres";
 import { resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { Problem } from "./content";
-import {
-  apply,
-  lastReview,
-  studyDay,
-  view,
-  type State,
-  type Outcome,
-} from "./study";
+import { apply, lastReview, studyDay, view, type State, type Outcome } from "./study";
 import type { Action, View } from "@inkprep/contracts";
-export const hash = (input: string) =>
-  createHash("sha256").update(input).digest("hex");
+export const hash = (input: string) => createHash("sha256").update(input).digest("hex");
 export function connect(name = "inkprep_dev") {
   const database = process.env.PGHOST ? process.env.PGDATABASE : name;
   if (
@@ -62,12 +54,7 @@ export async function migrate(sql: DB) {
   });
 }
 export type Identity = { token: string; user: string };
-export async function load(
-  tx: postgres.TransactionSql,
-  identity: Identity,
-  now: number,
-  selected?: string,
-) {
+export async function load(tx: postgres.TransactionSql, identity: Identity, now: number, selected?: string) {
   const [row] =
     await tx`select u.id as "user",email,zone,profile,exam_locked from users u join sessions se on se.owner=u.id
  where se.token=${identity.token} and se.expires>now() and u.id=${identity.user} for update of u`;
@@ -88,8 +75,7 @@ async function detail(tx: postgres.TransactionSql, s: State, id?: string) {
   if (!id) return;
   const index = s.sheets.findIndex((x) => x.id === id);
   if (index < 0 || "draft" in s.sheets[index]) return;
-  const [row] =
-    await tx`select body from sheets where owner=${s.user} and id=${id}`;
+  const [row] = await tx`select body from sheets where owner=${s.user} and id=${id}`;
   s.sheets[index] = row.body;
 }
 export function resetPlan(s: State, now: number) {
@@ -128,64 +114,51 @@ export function execute(s: State, cmd: Command, now: number, proof?: Outcome) {
     if (cmd.action.type === "history" || cmd.action.type === "submit") {
       result.receipt = randomUUID();
       result.afterReview = lastReview(s, attempt.item)?.id;
-    } else if (!s.email || proof)
-      result.receipt = proof?.receipt ?? randomUUID();
+    } else if (!s.email || proof) result.receipt = proof?.receipt ?? randomUUID();
     else throw new Problem("请从学习记录打开旧稿", 409);
   }
   return result;
 }
-export function output(
-  s: State,
-  now: number,
-  id?: string,
-  result?: Outcome,
-  cmd?: Command,
-) {
+export function output(s: State, now: number, id?: string, result?: Outcome, cmd?: Command) {
   const selected = s.sheets.find((x) => x.id === (result?.id ?? id));
-  if (
-    (selected?.attempt?.finished ||
-      selected?.attempt?.parked ||
-      selected?.source) &&
-    !result?.receipt
-  )
+  if ((selected?.attempt?.finished || selected?.attempt?.parked || selected?.source) && !result?.receipt)
     throw new Problem("请从学习记录打开旧稿", 409);
   const reply = view(s, now, result?.id ?? id);
-  if (reply.sheet && result?.receipt)
-    reply.sheet = { ...reply.sheet, receipt: result.receipt };
+  if (reply.sheet && result?.receipt) reply.sheet = { ...reply.sheet, receipt: result.receipt };
   return {
     ...reply,
     conflict: result?.conflict,
     request: cmd?.op,
   };
 }
+// 已完成的操作可以核实，不能借回执重新打开当前无权显示的旧稿。
+function confirmed(s: State, now: number, outcome: Outcome, cmd?: Command) {
+  try {
+    return output(s, now, undefined, outcome, cmd);
+  } catch (e) {
+    if (!(e instanceof Problem) || e.statusCode !== 409) throw e;
+    return { ...view(s, now), conflict: outcome.conflict, request: cmd?.op };
+  }
+}
 export function repository(sql: DB) {
-  async function run(
-    who: Identity,
-    now: number,
-    cmd?: Command,
-    id?: string,
-  ): Promise<View> {
+  async function run(who: Identity, now: number, cmd?: Command, id?: string): Promise<View> {
     const fingerprint = hash(JSON.stringify(cmd?.action ?? null));
     return sql.begin(async (tx) => {
       const selected = cmd && "id" in cmd.action ? cmd.action.id : id;
       const { s } = await load(tx, who, now, selected);
       if (!cmd) return output(s, now, id);
       const owner = who.user;
-      const [prior] =
-        await tx`select fingerprint,outcome from events where owner=${owner} and op=${cmd.op}`;
+      const [prior] = await tx`select fingerprint,outcome from events where owner=${owner} and op=${cmd.op}`;
       if (prior) {
-        if (prior.fingerprint !== fingerprint)
-          throw new Problem("请重新操作", 409);
+        if (prior.fingerprint !== fingerprint) throw new Problem("请重新操作", 409);
         await detail(tx, s, prior.outcome.id);
+        if (cmd.action.type === "save") return confirmed(s, now, prior.outcome, cmd);
         return output(s, now, id, prior.outcome, cmd);
       }
       const before = new Map(s.sheets.map((x) => [x.id, JSON.stringify(x)]));
       const profile = JSON.stringify(s.profile);
       const key = cmd.action.type === "late" ? cmd.action.after : cmd.receipt;
-      const proof =
-        key && selected
-          ? await findReceipt(tx, owner, selected, key)
-          : undefined;
+      const proof = key && selected ? await findReceipt(tx, owner, selected, key) : undefined;
       const result = execute(s, cmd, now, proof);
       if (cmd.action.type === "open" && cmd.action.mode === "review") {
         await tx`delete from model_grants where details->>'id' in (select id::text from sheets where owner=${owner} and (item_version=${cmd.action.item} or summary#>>'{source,item}'=${cmd.action.item}))`;
@@ -218,13 +191,7 @@ export function repository(sql: DB) {
         await tx`select outcome from events where owner=${who.user} and op=${op} and kind='submit'`;
       await detail(tx, s, entry?.outcome.id);
       if (!entry) return { done: false };
-      try {
-        return { done: true, view: output(s, now, undefined, entry.outcome) };
-      } catch (e) {
-        if (e instanceof Problem && e.statusCode === 409)
-          return { done: true, view: view(s, now) };
-        throw e;
-      }
+      return { done: true, view: confirmed(s, now, entry.outcome) };
     });
   }
   return { run, status };

@@ -1,4 +1,4 @@
-import { test, expect, login, button, click, write } from "./study";
+import { test, expect, login, newDevice, button, click, write } from "./study";
 import { randomUUID } from "node:crypto";
 
 test("游客切课保留，刷新后清空", async ({ page: p }) => {
@@ -238,4 +238,48 @@ test("网关出错后刷新也先核实交卷，不重复判分", async ({ page:
   await p.reload();
   await expect(p.getByText("答对了 · 看解析")).toBeVisible();
   expect([submissions, checks]).toEqual([1, 1]);
+});
+
+test("草稿已保存但回执丢失，异端更新后不替旧页面提交", async ({ page: p, browser }) => {
+  const email = await login(p);
+  await click(p, "开始练习");
+  let saves = 0,
+    submits = 0;
+  p.on("request", (r) => {
+    if (!r.url().endsWith("/api/study")) return;
+    const type = r.postDataJSON().action.type;
+    if (type === "submit") submits++;
+    if (type === "save") saves++;
+  });
+  const other = await newDevice(browser);
+  await login(other, email, false);
+  let release!: () => void;
+  const wait = new Promise<void>((r) => (release = r));
+  await p.route("**/api/study", async (route) => {
+    if (route.request().postDataJSON().action.type !== "save") return route.continue();
+    if (saves === 1) {
+      await route.fetch();
+      return route.abort();
+    }
+    await wait;
+    await route.continue();
+  });
+  const input = p.getByPlaceholder("填写整数或分数");
+  await input.fill("1/3");
+  await expect(p.getByText("草稿已暂存本机")).toBeVisible();
+  await click(other, "继续练习");
+  await expect(other.getByPlaceholder("填写整数或分数")).toHaveValue("1/3");
+  await other.getByPlaceholder("填写整数或分数").fill("1/2");
+  await expect(other.getByText("已保存")).toBeVisible();
+  await p.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(() => saves).toBe(2);
+  await click(p, "提交本题");
+  release();
+  await expect(input).toHaveValue("1/2");
+  await expect(p.getByRole("status")).toContainText("上次保存已确认");
+  expect(submits).toBe(0);
+  await click(p, "提交本题");
+  await expect(p.getByRole("heading", { name: "答对了" })).toBeVisible();
+  expect(submits).toBe(1);
+  await other.close();
 });

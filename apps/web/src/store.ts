@@ -247,9 +247,14 @@ export const useStudy = defineStore("study", () => {
           continue;
         }
         drafts.put(key);
-        if (action.type === "save" && v.sheet && !v.conflict && v.sheet.revision !== action.revision + 1)
-          replaceDraft(v.sheet.id);
+        const superseded = action.type === "save" && !v.conflict && v.sheet?.revision !== action.revision + 1;
+        if (superseded && v.sheet) replaceDraft(v.sheet.id);
         display(v);
+        if (superseded) {
+          if (!v.sheet && sheet.value?.id === resource) closeSheet(sheet.value.book ? "资料库" : "进展");
+          notice.value = "上次保存已确认，另一台设备有更新，请核对后再继续。";
+          return false;
+        }
         if (v.conflict) return false;
       }
       return true;
