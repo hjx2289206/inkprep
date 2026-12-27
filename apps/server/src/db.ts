@@ -43,6 +43,9 @@ export async function migrate(sql: DB) {
  id uuid primary key,owner uuid not null references users on delete cascade,
  item_version text,round integer,position bigint generated always as identity,
  body jsonb not null, unique(owner,item_version,round));
+ alter table sheets add column if not exists summary jsonb generated always as (
+    (body - 'draft' - 'snapshot' - 'copies') #- '{attempt,hints}' #- '{attempt,feedback}'
+ ) stored;
  create table if not exists events(
  seq bigint generated always as identity, owner uuid references users on delete cascade,
  op uuid,kind text not null,at_ms bigint not null, fingerprint text not null,outcome jsonb not null,
@@ -60,13 +63,14 @@ export async function load(
   tx: postgres.TransactionSql,
   identity: Identity,
   now: number,
+  selected?: string,
 ) {
   const [row] =
     await tx`select u.id as "user",email,zone,profile,exam_locked from users u join sessions se on se.owner=u.id
  where se.token=${identity.token} and se.expires>now() and u.id=${identity.user} for update of u`;
   if (!row) throw new Problem("请重新登录", 401);
   const list =
-    await tx`select body from sheets where owner=${identity.user} order by position`;
+    await tx`select case when id=${selected ?? null}::uuid then body else summary end as body from sheets where owner=${identity.user} order by position`;
   const s: State = {
     user: row.user,
     email: row.email,
@@ -76,6 +80,14 @@ export async function load(
   };
   resetPlan(s, now);
   return { s, locked: row.exam_locked };
+}
+async function detail(tx: postgres.TransactionSql, s: State, id?: string) {
+  if (!id) return;
+  const index = s.sheets.findIndex((x) => x.id === id);
+  if (index < 0 || "draft" in s.sheets[index]) return;
+  const [row] =
+    await tx`select body from sheets where owner=${s.user} and id=${id}`;
+  s.sheets[index] = row.body;
 }
 function resetPlan(s: State, now: number) {
   const today = studyDay(now, s.zone);
@@ -149,7 +161,8 @@ export function repository(sql: DB) {
       return reply;
     }
     return sql.begin(async (tx) => {
-      const { s } = await load(tx, who, now);
+      const selected = cmd && "id" in cmd.action ? cmd.action.id : id;
+      const { s } = await load(tx, who, now, selected);
       if (!cmd) return output(s, now, id);
       const owner = who.user;
       const [prior] =
@@ -157,21 +170,30 @@ export function repository(sql: DB) {
       if (prior) {
         if (prior.fingerprint !== fingerprint)
           throw new Problem("请重新操作", 409);
+        await detail(tx, s, prior.outcome.id);
         return output(s, now, id, prior.outcome, cmd);
       }
       const before = new Map(s.sheets.map((x) => [x.id, JSON.stringify(x)]));
+      const profile = JSON.stringify(s.profile);
       const result = apply(s, cmd.action, now);
       if (cmd.action.type === "ai" && !cmd.action.enabled)
         await tx`delete from model_grants where token in (select token from sessions where owner=${owner})`;
       if (cmd.action.type === "submit" && !result.conflict)
         await tx`delete from model_grants where details->>'id'=${cmd.action.id} and details->>'purpose' in ('diagnose','transcribe')`;
-      await tx`update users set profile=${tx.json(s.profile)} where id=${owner}`;
+      if (profile !== JSON.stringify(s.profile))
+        await tx`update users set profile=${tx.json(s.profile)} where id=${owner}`;
       for (const x of s.sheets) {
         if (before.get(x.id) === JSON.stringify(x)) continue;
+        // 迟到查看或历史回看只更新相关轮次的复测资格和受助标记。
+        if (!("draft" in x)) {
+          await tx`update sheets set body=jsonb_set(body,'{attempt}',(body->'attempt') || ${tx.json(x.attempt!)}) where owner=${owner} and id=${x.id}`;
+          continue;
+        }
         await tx`insert into sheets(id,owner,item_version,round,body) values(${x.id},${owner},${x.attempt?.item ?? null},${x.attempt?.round ?? null},${tx.json(x)})
  on conflict(id) do update set body=excluded.body where sheets.owner=excluded.owner`;
       }
       await tx`insert into events(owner,op,kind,at_ms,fingerprint,outcome) values(${owner},${cmd.op},${cmd.action.type},${now},${fingerprint},${tx.json(result)})`;
+      await detail(tx, s, result.id);
       return output(s, now, id, result, cmd);
     });
   }
@@ -187,6 +209,7 @@ export function repository(sql: DB) {
       const { s } = await load(tx, who, now);
       const [entry] =
         await tx`select outcome from events where owner=${who.user} and op=${op} and kind='submit'`;
+      await detail(tx, s, entry?.outcome.id);
       return entry
         ? { done: true, view: view(s, now, entry.outcome.id) }
         : { done: false };

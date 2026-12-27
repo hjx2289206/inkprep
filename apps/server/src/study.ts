@@ -14,12 +14,16 @@ export type Profile = Pick<
   Overview,
   "goals" | "last" | "due" | "flags" | "minutes" | "plan" | "ai"
 > & { planDay: string };
+// 概览不携带原稿、转换稿、提示和诊断原文。
+type SheetHeader = Pick<Sheet, "id" | "revision" | "book" | "title"> & {
+  attempt?: Omit<Attempt, "hints" | "feedback">;
+};
 export type State = {
   user: string;
   email: string;
   zone: string;
   profile: Profile;
-  sheets: Sheet[];
+  sheets: (Sheet | SheetHeader)[];
 };
 export const initial = (): Profile => ({
   goals: [],
@@ -52,7 +56,7 @@ export const active = (s: State, item: string) =>
   );
 export function lookup(s: State, id: string) {
   const x = s.sheets.find((x) => x.id === id);
-  if (!x) throw new Problem("无法访问这份记录", 403);
+  if (!x || !("draft" in x)) throw new Problem("无法访问这份记录", 403);
   const a = x.attempt;
   if (a && active(s, a.item) && active(s, a.item) !== x)
     throw new Problem("正在独立复测，请先继续复测或转为练习", 409);
@@ -62,6 +66,7 @@ export function view(s: State, time: number, id?: string): View {
   const { user, email, zone, profile: p } = s;
   const history = s.sheets.flatMap((x) => {
     if (!x.attempt) return [];
+    if (!("hints" in x.attempt)) return [x.attempt];
     const { hints, feedback, ...a } = x.attempt;
     return [a];
   });

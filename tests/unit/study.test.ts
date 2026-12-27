@@ -181,3 +181,22 @@ test("按账号时间凌晨四点切日，分数精确判定", () => {
   );
   assert.throws(() => grade(questions[3], { ...empty(), answer: "5/1" }));
 });
+test("回看前一轮只更新帮助状态，当前稿和已领提示完整保留", async () => {
+  const send = await client();
+  const a = (await send(open)).sheet!;
+  await send(submit(a.id, "2"));
+  const b = (await send(open)).sheet!;
+  const draft = { ...empty(), answer: "2/4" };
+  await send({ type: "save", id: b.id, revision: 0, draft });
+  const old = await send({ type: "history", id: a.id });
+  assert.equal(old.overview.history.at(-1)?.assisted, true);
+  const current = await send(open);
+  assert.equal(current.sheet?.draft.answer, "2/4");
+  const hinted = await send({ type: "hint", id: b.id, revision: 1, help: 1 });
+  assert.equal(hinted.sheet?.attempt?.hints.length, 1);
+  const [row] = await sql`select summary from sheets where id=${b.id}`;
+  assert.equal("draft" in row.summary, false);
+  assert.equal("hints" in row.summary.attempt, false);
+  assert.equal("feedback" in row.summary.attempt, false);
+  assert.equal((await send(open)).sheet?.attempt?.hints.length, 1);
+});

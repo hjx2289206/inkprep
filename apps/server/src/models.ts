@@ -166,7 +166,7 @@ export function models(sql: DB, engines: Engines, clock: () => number) {
   async function grant(who: Identity, body: unknown) {
     const p = permission.parse(body);
     return sql.begin(async (tx) => {
-      const { s, locked } = await load(tx, who, clock());
+      const { s, locked } = await load(tx, who, clock(), p.id);
       validate(s, locked, p, engines);
       const key = randomUUID();
       await tx`insert into model_grants(id,token,details) values(${key},${who.token},${tx.json(p)})`;
@@ -180,7 +180,7 @@ export function models(sql: DB, engines: Engines, clock: () => number) {
     opinion?: string,
   ) {
     return sql.begin(async (tx) => {
-      const { s, locked } = await load(tx, who, clock());
+      const { s, locked } = await load(tx, who, clock(), input.id);
       const [row] =
         await tx`select details,used from model_grants where id=${input.grant} and token=${who.token} for update`;
       if (!row) deny();
