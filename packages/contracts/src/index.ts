@@ -1,0 +1,169 @@
+import { z } from "zod";
+const coord = z.number().min(-1e7).max(1e7);
+const id = z.uuid();
+const point = z.tuple([coord, coord]);
+const stroke = z.object({
+  id,
+  color: z.string().regex(/^#[a-f0-9]{6}$/i),
+  width: z.number().positive().max(40),
+  points: z.array(point).min(1).max(30000),
+});
+const object = z.object({
+  id,
+  x: coord,
+  y: coord,
+  kind: z.enum(["text", "latex"]),
+  value: z.string().trim().min(1).max(2500),
+  source: z.array(id),
+  revision: z.int().nonnegative(),
+});
+export const paper = z.object({
+  generation: z.int().nonnegative(),
+  height: z.number().min(100).max(1e7),
+  strokes: z.array(stroke).max(10000),
+  objects: z.array(object).max(500),
+  selection: z.array(id),
+  auto: z.boolean(),
+});
+export const draft = z.object({
+  answer: z.string().max(8000),
+  main: paper,
+  scratch: paper,
+  annotation: paper,
+});
+export type Draft = z.infer<typeof draft>;
+export type Paper = z.infer<typeof paper>;
+export type Stroke = Paper["strokes"][number];
+export type Block = Paper["objects"][number];
+export type Point = Stroke["points"][number];
+export function blank(height = 600): Paper {
+  return {
+    generation: 0,
+    height,
+    strokes: [],
+    objects: [],
+    selection: [],
+    auto: true,
+  };
+}
+export function empty(): Draft {
+  return {
+    main: blank(),
+    annotation: blank(200),
+    scratch: blank(),
+    answer: "",
+  };
+}
+export type Item = {
+  id: string;
+  course: string;
+  chapter: string;
+  title: string;
+  formula: string;
+  kind: "choice" | "integer" | "fraction" | "written";
+  options?: string[];
+};
+export type Feedback = {
+  time: number;
+  revision: number;
+  stage: string;
+  source: string[];
+  transcript: string;
+  message: string;
+  kind: "check" | "help" | "unclear";
+};
+export type Attempt = {
+  id: string;
+  item: string;
+  round: number;
+  mode: "practice" | "review";
+  hints: string[];
+  help: number;
+  checked: boolean;
+  finished?: number;
+  correct?: boolean | null;
+  skipped?: boolean;
+  uncertain?: boolean;
+  assisted: boolean;
+  feedback: Feedback[];
+};
+export type Sheet = {
+  id: string;
+  revision: number;
+  draft: Draft;
+  copies: Draft[];
+  attempt?: Attempt;
+  snapshot?: Draft;
+  solution?: string;
+  book?: string;
+  title?: string;
+};
+export type Overview = {
+  user: string;
+  email: string;
+  now: number;
+  goals: string[];
+  last: string;
+  items: Item[];
+  pages: { id: string; title: string; book: string }[];
+  history: Omit<Attempt, "hints" | "feedback">[];
+  due: Record<string, number>;
+  flags: Record<string, string[]>;
+  minutes: number;
+  plan: string[];
+  zone: string;
+  ai: boolean;
+  provider?: string;
+  ocr?: string;
+};
+export type View = {
+  overview: Overview;
+  sheet?: Sheet;
+  conflict?: boolean;
+  request?: string;
+  message?: string;
+};
+const item = z.string().max(100);
+const ref = { id, revision: z.int().nonnegative() };
+const current = { ...ref, help: z.int().nonnegative() };
+const name = z.string().trim().min(1).max(60);
+export const actions = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("open"),
+    item,
+    mode: z.enum(["practice", "review", "again"]),
+  }),
+  z.object({ type: z.literal("history"), id }),
+  z.object({ type: z.literal("late"), id, after: id.optional() }),
+  z.object({ type: z.literal("save"), ...ref, draft }),
+  z.object({ type: z.literal("hint"), ...current }),
+  z.object({ type: z.literal("submit"), ...current, skip: z.boolean(), draft }),
+  z.object({ type: z.literal("resume"), id }),
+  z.object({
+    type: z.literal("feedback"),
+    ...current,
+    source: z.array(id).min(1),
+    confirmed: z.literal(true),
+    transcript: z.string().trim().min(1).max(500),
+    detail: z.boolean(),
+  }),
+  z.object({ type: z.literal("page"), book: name, title: name }),
+  z.object({ type: z.literal("goal"), name }),
+  z.object({ type: z.literal("minutes"), value: z.int().min(0).max(1440) }),
+  z.object({ type: z.literal("plan"), item }),
+  z.object({
+    type: z.literal("flag"),
+    item,
+    flag: z.enum(["收藏", "不熟", "蒙对了"]),
+  }),
+  z.object({ type: z.literal("mistake"), id }),
+  z.object({ type: z.literal("ai"), enabled: z.boolean() }),
+]);
+export type Action = z.infer<typeof actions>;
+export const request = z.object({ op: id, action: actions });
+export const credentials = z.object({
+  email: z.email().max(254).toLowerCase(),
+  password: z.string().min(8).max(128),
+  register: z.boolean(),
+  zone: z.string().max(64),
+});

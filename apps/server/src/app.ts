@@ -1,0 +1,116 @@
+import Fastify, { type FastifyRequest } from "fastify";
+import cookie from "@fastify/cookie";
+import rateLimit from "@fastify/rate-limit";
+import { randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import { z } from "zod";
+import { credentials, request } from "@inkprep/contracts";
+import { hash, migrate, repository, type DB } from "./db";
+import { Problem } from "./content";
+import { initial } from "./study";
+const derive = promisify(scrypt);
+const uuid = z.uuid();
+export async function app(sql: DB, clock = Date.now) {
+  await migrate(sql);
+  const api = Fastify({ bodyLimit: 8388608 });
+  const db = repository(sql);
+  await api.register(cookie);
+  await api.register(rateLimit, { global: false });
+  api.addHook("onRequest", async (req, res) => {
+    res.header("cache-control", "private, no-store");
+    if (req.url.startsWith("/api/") && req.headers["x-inkprep"] !== "1")
+      throw new Problem("请从学习页打开", 403);
+  });
+  api.setErrorHandler((error, req, res) => {
+    if (error instanceof Problem)
+      return res.code(error.statusCode).send({ error: error.message });
+    if (error instanceof z.ZodError)
+      return res.code(422).send({ error: "请检查输入内容，密码至少 8 位" });
+    const status = (error as { statusCode?: number }).statusCode ?? 500;
+    if (status === 500)
+      console.error(
+        "API error",
+        req.routeOptions.url,
+        (error as Error).name,
+        (error as { code?: string }).code,
+      );
+    res
+      .code(status)
+      .send({
+        error: status === 429 ? "操作太快，请稍后再试" : "暂时无法完成，请重试",
+      });
+  });
+  const token = (req: FastifyRequest) => hash(req.cookies.session ?? "");
+  const identity = (req: FastifyRequest) => ({
+    token: token(req),
+    user: uuid.parse(req.headers["x-user"]),
+  });
+  const guestKey = (req: FastifyRequest) =>
+    uuid.optional().parse(req.headers["x-guest"]);
+  const limit = { config: { rateLimit: { max: 25, timeWindow: "1 minute" } } };
+  api.post("/api/guest", limit, async () => ({ key: db.guest() }));
+  api.post("/api/sessions", limit, async (req, res) => {
+    const { email, password, zone, register } = credentials.parse(req.body);
+    try {
+      new Intl.DateTimeFormat("zh", { timeZone: zone });
+    } catch {
+      throw new Problem("请检查时区");
+    }
+    const [account] = await sql`select id,pass from users where email=${email}`;
+    const salt = account?.pass.split(":")[0] ?? randomBytes(16).toString("hex");
+    const key = (await derive(password, salt, 64)) as Buffer;
+    let user = account?.id;
+    if (register) {
+      const [created] =
+        await sql`insert into users(id,email,pass,zone,profile) values(${randomUUID()},${email},${salt + ":" + key.toString("hex")},${zone},${sql.json(initial())}) on conflict do nothing returning id`;
+      if (!created) throw new Problem("邮箱已注册，请登录", 409);
+      user = created.id;
+    } else if (
+      !account ||
+      !timingSafeEqual(key, Buffer.from(account.pass.split(":")[1], "hex"))
+    )
+      throw new Problem("邮箱或密码不正确", 401);
+    const secret = randomBytes(32).toString("hex");
+    await sql`delete from sessions where token=${token(req)}`;
+    await sql`insert into sessions values(${hash(secret)},${user},now()+interval '14 days')`;
+    res.setCookie("session", secret, {
+      path: "/",
+      httpOnly: true,
+      sameSite: "strict",
+      secure: req.protocol === "https",
+      maxAge: 1209600,
+    });
+    db.forget(guestKey(req) ?? "");
+    return { user };
+  });
+  api.delete("/api/sessions/current", async (req, res) => {
+    await sql`delete from sessions where token=${token(req)}`;
+    db.forget(guestKey(req) ?? "");
+    res.clearCookie("session", { path: "/" });
+    return { ok: true };
+  });
+  api.get("/api/session", async (req) => {
+    const [session] =
+      await sql`select owner from sessions where token=${token(req)} and expires>now()`;
+    return { user: session?.owner ?? null };
+  });
+  api.get("/api/today", (req) =>
+    db.run(
+      identity(req),
+      clock(),
+      undefined,
+      z.object({ id: uuid.optional() }).parse(req.query).id,
+      guestKey(req),
+    ),
+  );
+  api.post("/api/study", (req) =>
+    db.run(
+      identity(req),
+      clock(),
+      request.parse(req.body),
+      undefined,
+      guestKey(req),
+    ),
+  );
+  return api;
+}

@@ -1,0 +1,169 @@
+import postgres from "postgres";
+import { resolve } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { Problem } from "./content";
+import {
+  apply,
+  initial,
+  studyDay,
+  view,
+  type State,
+  type Outcome,
+} from "./study";
+import type { Action, View } from "@inkprep/contracts";
+export const hash = (input: string) =>
+  createHash("sha256").update(input).digest("hex");
+export function connect(name = "inkprep_dev") {
+  const database = process.env.PGHOST ? process.env.PGDATABASE : name;
+  if (
+    !database ||
+    !/^inkprep_(dev|trial_local|(?:e2e_)?test)$/.test(database) ||
+    (name.endsWith("_test") && database !== name)
+  )
+    throw Error("Use an isolated InkPrep database");
+  return postgres({
+    host: process.env.PGHOST || resolve("data"),
+    port: process.env.PGHOST ? 5432 : 55481,
+    username: "inkprep",
+    database,
+    onnotice: () => {},
+  });
+}
+export type DB = ReturnType<typeof connect>;
+export async function migrate(sql: DB) {
+  await sql`
+ create table if not exists users(
+ id uuid primary key,email text unique not null,pass text not null,zone text not null,
+ space uuid unique not null default gen_random_uuid(), profile jsonb not null,exam_locked boolean not null default false);
+ create table if not exists sessions(
+ token text primary key,owner uuid references users on delete cascade,expires timestamptz not null);
+ create table if not exists sheets(
+ id uuid primary key,owner uuid not null references users on delete cascade,
+ item_version text,round integer,position bigint generated always as identity,
+ body jsonb not null, unique(owner,item_version,round));
+ create table if not exists events(
+ seq bigint generated always as identity, owner uuid references users on delete cascade,
+ op uuid,kind text not null,at_ms bigint not null, fingerprint text not null,outcome jsonb not null,
+ primary key(owner,op));
+ create table if not exists model_calls(
+ op uuid primary key,owner uuid references users on delete cascade,batch text not null,state text not null,at_ms bigint not null);
+ `.simple();
+}
+export type Identity = { token: string; user: string };
+export async function load(
+  tx: postgres.TransactionSql,
+  identity: Identity,
+  now: number,
+) {
+  const [row] =
+    await tx`select u.id as "user",email,zone,profile,exam_locked from users u join sessions se on se.owner=u.id
+ where se.token=${identity.token} and se.expires>now() and u.id=${identity.user} for update of u`;
+  if (!row) throw new Problem("请重新登录", 401);
+  const list =
+    await tx`select body from sheets where owner=${identity.user} order by position`;
+  const s: State = {
+    user: row.user,
+    email: row.email,
+    zone: row.zone,
+    profile: row.profile,
+    sheets: list.map((x) => x.body),
+  };
+  resetPlan(s, now);
+  return { s, locked: row.exam_locked };
+}
+function resetPlan(s: State, now: number) {
+  const today = studyDay(now, s.zone);
+  if (s.profile.planDay !== today) {
+    s.profile.plan = [];
+    s.profile.planDay = today;
+  }
+}
+export type Command = { op: string; action: Action };
+function output(
+  s: State,
+  now: number,
+  id?: string,
+  result?: Outcome,
+  cmd?: Command,
+) {
+  const selected = s.sheets.find((x) => x.id === id);
+  if (selected?.attempt?.finished && !result)
+    throw new Problem("请从学习记录打开旧稿", 409);
+  return {
+    ...view(s, now, result?.id ?? id),
+    conflict: result?.conflict,
+    request: cmd?.op,
+  };
+}
+export function repository(sql: DB) {
+  const guests = new Map<
+    string,
+    {
+      s: State;
+      until: number;
+      events: Map<string, { fingerprint: string; outcome: Outcome }>;
+    }
+  >();
+  function guest() {
+    for (const [k, g] of guests) if (g.until < Date.now()) guests.delete(k);
+    const key = randomUUID();
+    guests.set(key, {
+      s: {
+        user: key,
+        email: "",
+        zone: "Asia/Shanghai",
+        profile: initial(),
+        sheets: [],
+      },
+      until: Date.now() + 3600000,
+      events: new Map(),
+    });
+    return key;
+  }
+  async function run(
+    who: Identity,
+    now: number,
+    cmd?: Command,
+    id?: string,
+    guestKey?: string,
+  ): Promise<View> {
+    const fingerprint = hash(JSON.stringify(cmd?.action ?? null));
+    if (guestKey) {
+      const g = guests.get(guestKey);
+      if (!g || g.until < Date.now()) throw new Problem("请重新体验", 401);
+      const prior = cmd && g.events.get(cmd.op);
+      if (prior && prior.fingerprint !== fingerprint)
+        throw new Problem("请重新操作", 409);
+      const s = structuredClone(g.s);
+      resetPlan(s, now);
+      const result = prior?.outcome ?? (cmd && apply(s, cmd.action, now));
+      const reply = output(s, now, id, result, cmd);
+      g.s = s;
+      if (cmd && result) g.events.set(cmd.op, { fingerprint, outcome: result });
+      return reply;
+    }
+    return sql.begin(async (tx) => {
+      const { s } = await load(tx, who, now);
+      if (!cmd) return output(s, now, id);
+      const owner = who.user;
+      const [prior] =
+        await tx`select fingerprint,outcome from events where owner=${owner} and op=${cmd.op}`;
+      if (prior) {
+        if (prior.fingerprint !== fingerprint)
+          throw new Problem("请重新操作", 409);
+        return output(s, now, id, prior.outcome, cmd);
+      }
+      const before = new Map(s.sheets.map((x) => [x.id, JSON.stringify(x)]));
+      const result = apply(s, cmd.action, now);
+      await tx`update users set profile=${tx.json(s.profile)} where id=${owner}`;
+      for (const x of s.sheets) {
+        if (before.get(x.id) === JSON.stringify(x)) continue;
+        await tx`insert into sheets(id,owner,item_version,round,body) values(${x.id},${owner},${x.attempt?.item ?? null},${x.attempt?.round ?? null},${tx.json(x)})
+ on conflict(id) do update set body=excluded.body where sheets.owner=excluded.owner`;
+      }
+      await tx`insert into events(owner,op,kind,at_ms,fingerprint,outcome) values(${owner},${cmd.op},${cmd.action.type},${now},${fingerprint},${tx.json(result)})`;
+      return output(s, now, id, result, cmd);
+    });
+  }
+  return { run, guest, forget: (key: string) => guests.delete(key) };
+}
