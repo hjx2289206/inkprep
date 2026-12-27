@@ -478,3 +478,50 @@ test("点 B 后圈 C 不会改选，跨端对齐，复测从空白选项开始",
   await expect(phone.getByRole("heading", { name: "答对了" })).toBeVisible();
   await phone.close();
 });
+
+test("在纸内拖动选区、复制和移除，未选笔迹与公式保持原位", async ({ page: p, browser }) => {
+  await p.setViewportSize({ width: 820, height: 1180 });
+  const email = await login(p);
+  await click(p, "开始练习");
+  await write(p);
+  await write(p, "草稿纸", 240);
+  await click(p, "插入公式");
+  await p.getByLabel("LaTeX 公式").fill("a+b");
+  await click(p, "放到画布");
+  const formula = await p.locator(".block").evaluate((el) => el.style.transform);
+  await lasso(p, "草稿纸");
+  const path = p.locator("svg[aria-label=草稿纸] path");
+  const first = await path.first().getAttribute("d");
+  const second = await path.last().getAttribute("d");
+  const box = (await p.locator("svg.surface rect").boundingBox())!;
+  await p.mouse.move(box.x + 15, box.y + 15);
+  await p.mouse.down();
+  await p.mouse.move(box.x + 165, box.y + 135, { steps: 12 });
+  await p.mouse.up();
+  const moved = await path.first().getAttribute("d");
+  expect(moved).not.toBe(first);
+  await expect(path.last()).toHaveAttribute("d", second!);
+  await click(p, "复制选区");
+  await expect(path).toHaveCount(3);
+  const copy = await path.last().getAttribute("d");
+  expect(copy).not.toBe(moved);
+  await click(p, "移除选区");
+  await expect(path).toHaveCount(2);
+  await click(p, "撤销");
+  await expect(path).toHaveCount(3);
+  await expect(p.getByText("已保存")).toBeVisible();
+  const other = await newDevice(browser);
+  await other.setViewportSize({ width: 820, height: 1180 });
+  await login(other, email, false);
+  await click(other, "继续练习");
+  const lines = other.locator("svg[aria-label=草稿纸] path");
+  await expect(lines).toHaveCount(3);
+  expect(await lines.evaluateAll((paths) => paths.map((l) => l.getAttribute("d")))).toEqual([
+    moved,
+    second,
+    copy,
+  ]);
+  await expect.poll(() => other.locator(".block").evaluate((el) => el.style.transform)).toBe(formula);
+  await expect(other.getByText("已圈选 1 笔")).toBeVisible();
+  await other.close();
+});

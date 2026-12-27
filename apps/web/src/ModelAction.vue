@@ -63,6 +63,9 @@ async function send() {
   try {
     if (!(await s.flush()) || s.sheet?.id !== id || version !== epoch) return;
     const revision = s.sheet.revision;
+    const paperAtSend = paper.value;
+    const sameDraft = () =>
+      revision === s.sheet?.revision && (purpose === "tutor" || paper.value === paperAtSend);
     if (!grant.value) {
       const permission = await s.api("grants", data);
       if (version !== epoch) {
@@ -71,7 +74,7 @@ async function send() {
       }
       grant.value = permission.grant;
     }
-    if (version !== epoch || revision !== s.sheet?.revision) return;
+    if (version !== epoch || !sameDraft()) return;
     const request =
       purpose === "tutor"
         ? { question: text }
@@ -94,7 +97,7 @@ async function send() {
       version === epoch &&
       op === result.op &&
       result.id === s.sheet?.id &&
-      s.sheet?.revision === revision &&
+      sameDraft() &&
       text === props.text;
     if (!current()) return;
     if (purpose === "diagnose") {

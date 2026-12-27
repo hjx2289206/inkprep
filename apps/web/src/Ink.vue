@@ -2,6 +2,8 @@
 import { computed, onMounted, onUnmounted, ref, watch, watchEffect, nextTick } from "vue";
 import {
   PenLine,
+  Copy,
+  Trash2,
   Plus,
   Minus,
   GripHorizontal,
@@ -15,6 +17,7 @@ import type { Paper, Point, Stroke, Block } from "@inkprep/contracts";
 import { blank } from "@inkprep/contracts/paper";
 import { uid, clone, useStudy } from "./store";
 import ModelAction from "./ModelAction.vue";
+import { useInkSelection } from "./inkSelection";
 import InkToolbar from "./InkToolbar.vue";
 import NewPage from "./NewPage.vue";
 import { math, validFormula } from "./math";
@@ -33,7 +36,7 @@ const emit = defineEmits<{ change: [paper: Paper]; diagnose: [] }>();
 const s = useStudy();
 const paper = computed(() => props.paper);
 const inspect = computed(() => props.locked && props.diagnostic);
-const tool = ref(inspect.value ? 3 : 0),
+const tool = ref(inspect.value || props.paper.selection.length ? 3 : 0),
   color = ref("#272525"),
   width = ref(2.8);
 const svg = ref<SVGSVGElement>(),
@@ -82,8 +85,8 @@ function undo(reverse = false) {
 }
 const line = ref<Stroke>(),
   loop = ref<Point[]>([]);
-const ids = computed(() => new Set(shown.value.selection));
-const selected = computed(() => shown.value.strokes.filter((l) => ids.value.has(l.id)));
+const selection = useInkSelection(shown, ratio, !!props.infinite);
+const { ids, selected, frame: outline, preview } = selection;
 function inside([x, y]: Point, path: Point[]) {
   let yes = false;
   for (let i = 0, j = path.length - 1; i < path.length; j = i++) {
@@ -121,6 +124,7 @@ function down(e: PointerEvent) {
   if (e.pointerType === "pen") {
     s.penOnly = true;
     if (input === "touch") {
+      selection.cancel();
       line.value = undefined;
       current.value = undefined;
       loop.value = [];
@@ -132,6 +136,7 @@ function down(e: PointerEvent) {
     touches.set(e.pointerId, [e.clientX, e.clientY]);
     svg.value!.setPointerCapture(e.pointerId);
     if (touches.size > 1) {
+      selection.cancel();
       line.value = undefined;
       current.value = undefined;
       loop.value = [];
@@ -163,7 +168,7 @@ function down(e: PointerEvent) {
       width: tool.value ? 16 : width.value,
       points: [p],
     };
-  if (tool.value === 3) loop.value = [p];
+  if (tool.value === 3 && (read.value || !selection.begin(p))) loop.value = [p];
   if (tool.value === 2) move(e);
 }
 function move(e: PointerEvent) {
@@ -185,6 +190,7 @@ function move(e: PointerEvent) {
     last = [e.clientX, e.clientY];
     return;
   }
+  if (preview.value) return selection.move(at(e));
   const draft = current.value!;
   const events = e.getCoalescedEvents?.() || [];
   for (const sample of events.length ? events : [e]) {
@@ -210,7 +216,12 @@ function end(e: PointerEvent) {
     p.strokes.push(line.value);
     p.selection = [];
   }
-  if (tool.value === 3)
+  if (preview.value) {
+    if (!selection.finish(p)) {
+      current.value = undefined;
+      return;
+    }
+  } else if (tool.value === 3)
     p.selection = p.strokes.filter((l) => l.points.some((pt) => inside(pt, loop.value))).map((l) => l.id);
   if (tool.value === 2) p.selection = p.selection.filter((id) => p.strokes.some((l) => l.id === id));
   current.value = undefined;
@@ -418,6 +429,21 @@ watch(
       <div class="inkDetails">
         <div class="row wrap selectActions" v-if="(!read || inspect) && selected.length">
           <span>已圈选 {{ selected.length }} 笔</span>
+          <template v-if="!read">
+            <button
+              title="复制一份"
+              aria-label="复制选区"
+              @click="
+                change(selection.duplicate());
+                tool = 3;
+              "
+            >
+              <Copy />
+            </button>
+            <button title="移除选区" aria-label="移除选区" @click="change(selection.remove())">
+              <Trash2 />
+            </button>
+          </template>
           <button
             v-if="canConvert"
             @click="
@@ -521,7 +547,8 @@ watch(
           <path
             v-for="l in shown.strokes"
             :key="l.id"
-            v-memo="[l, ids.has(l.id)]"
+            v-memo="[l, ids.has(l.id), ids.has(l.id) && preview]"
+            :transform="ids.has(l.id) ? preview : undefined"
             :d="draw(l)"
             :stroke="ids.has(l.id) ? '#7663ed' : l.color"
             :stroke-opacity="l.width === 16 ? 0.42 : 1"
@@ -533,6 +560,17 @@ watch(
             :stroke="line.color"
             :stroke-width="line.width"
             :opacity="line.width === 16 ? 0.42 : 1"
+          />
+          <rect
+            v-if="outline && tool === 3 && !read"
+            v-bind="outline"
+            :transform="preview"
+            rx="10"
+            stroke="#7663ed"
+            stroke-dasharray="6 5"
+            stroke-width="1.35"
+            vector-effect="non-scaling-stroke"
+            style="cursor: move"
           />
           <polygon
             v-if="loop.length"
