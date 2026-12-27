@@ -1,4 +1,24 @@
-import type { Paper, Point, Stroke } from "@inkprep/contracts";
+import { toRaw } from "vue";
+import type { Draft, Paper, Point, Stroke } from "@inkprep/contracts";
+
+// 抬笔后点列只读。撤销、编辑和暂存共享点列，单独复制可移动的对象。
+export function copyPaper(p: Paper): Paper {
+  return {
+    ...toRaw(p),
+    selection: [...p.selection],
+    strokes: toRaw(p.strokes).map(toRaw),
+    objects: p.objects.map((b) => ({ ...toRaw(b), source: [...b.source] })),
+  };
+}
+
+export function captureDraft(d: Draft): Draft {
+  return {
+    answer: d.answer,
+    main: copyPaper(d.main),
+    scratch: copyPaper(d.scratch),
+    annotation: copyPaper(d.annotation),
+  };
+}
 
 // 点间隔很大时，橡皮仍应擦中线段。
 export function touchesStroke([x, y]: Point, line: Stroke, radius: number) {

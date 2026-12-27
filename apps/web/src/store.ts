@@ -2,6 +2,7 @@ import { computed, nextTick, ref, watch } from "vue";
 import { defineStore } from "pinia";
 import type { View, Action, Overview, Sheet } from "@inkprep/contracts";
 import { useDrafts } from "./drafts";
+import { captureDraft } from "./inkGeometry";
 export function clone<T>(x: T): T {
   return JSON.parse(JSON.stringify(x));
 }
@@ -206,7 +207,7 @@ export const useStudy = defineStore("study", () => {
         type: "save",
         id: x.id,
         revision: x.revision,
-        draft: clone(x.draft),
+        draft: captureDraft(x.draft),
       },
     });
     clearTimeout(timer);

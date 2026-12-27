@@ -7,7 +7,7 @@ import {uid,clone,useStudy} from './store'
 import ModelAction from './ModelAction.vue'
 import NewPage from './NewPage.vue'
 import {math,validFormula} from './math'
-import {bounds,clamp,touchesStroke} from './inkGeometry'
+import {bounds,clamp,touchesStroke,copyPaper} from './inkGeometry'
 const props=defineProps<{paper:Paper;area?:'annotation'|'main'|'scratch';infinite?:boolean;fixed?:boolean;locked?:boolean;label:string;diagnostic?:boolean;related?:boolean}>()
 const emit=defineEmits<{change:[paper:Paper];diagnose:[]}>()
 const s=useStudy()
@@ -24,11 +24,7 @@ const mobile=ref(matchMedia('(max-width: 600px)').matches)
 const read=computed(()=>props.locked||props.infinite&&mobile.value)
 const view=computed(()=>props.infinite?[...origin.value,w.value/ratio.value,h.value/ratio.value]:[0,0,720,shown.value.height])
 const current=ref<Paper>(),shown=computed(()=>current.value||paper.value)
-// 笔画结束后只读点列。撤销保留结构共享的快照，移动对象单独复制。
-function snapshot():Paper{
- const p=paper.value
- return {...p,strokes:[...p.strokes],objects:p.objects.map(b=>({...b}))}
-}
+const snapshot=()=>copyPaper(paper.value)
 const history:Paper[]=[],future:Paper[]=[]
 const past=ref(0),ahead=ref(0)
 const setPaper=(p:Paper)=>{past.value=history.length;ahead.value=future.length;emit('change',p)}
@@ -44,7 +40,8 @@ function undo(reverse=false){
  setPaper(prev)
 }
 const line=ref<Stroke>(),loop=ref<Point[]>([])
-const selected=computed(()=>shown.value.strokes.filter(l=>shown.value.selection.includes(l.id)))
+const ids=computed(()=>new Set(shown.value.selection))
+const selected=computed(()=>shown.value.strokes.filter(l=>ids.value.has(l.id)))
 function inside([x,y]:Point,path:Point[]){
  let yes=false
  for(let i=0,j=path.length-1;i<path.length;j=i++){
@@ -263,7 +260,7 @@ watch(()=>paper.value.selection.join(),()=>{converting.value=false;excerpt.value
 <slot :scale="ratio"/>
 <svg class="surface" :aria-label="label" ref="svg" :viewBox="view.join(' ')" :style="{touchAction:infinite||inspect||!read?'none':'pan-y',cursor:tool===4||infinite&&read?'grab':undefined}" @pointerdown="down" @pointermove="move" @pointerup="end" @pointercancel="end">
 <g fill="none" stroke-linejoin="round" stroke-linecap="round">
-<path v-for="l in shown.strokes" :key="l.id" v-memo="[l,shown.selection.includes(l.id)]" :d="draw(l)" :stroke="shown.selection.includes(l.id)?'#7663ed':l.color" :stroke-opacity="l.width===16?.42:1" :stroke-width="l.width"/>
+<path v-for="l in shown.strokes" :key="l.id" v-memo="[l,ids.has(l.id)]" :d="draw(l)" :stroke="ids.has(l.id)?'#7663ed':l.color" :stroke-opacity="l.width===16?.42:1" :stroke-width="l.width"/>
 <path v-if="line" :d="draw(line)" :stroke="line.color" :stroke-width="line.width" :opacity="line.width===16?.42:1"/>
 <polygon v-if="loop.length" :points="loop.join(' ')" stroke="#7067da" stroke-dasharray="6 4" stroke-width="2"/>
 </g></svg>
