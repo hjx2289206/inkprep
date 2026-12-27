@@ -36,24 +36,7 @@ export type Paper = z.infer<typeof paper>;
 export type Stroke = Paper["strokes"][number];
 export type Block = Paper["objects"][number];
 export type Point = Stroke["points"][number];
-export function blank(height = 600): Paper {
-  return {
-    generation: 0,
-    height,
-    strokes: [],
-    objects: [],
-    selection: [],
-    auto: true,
-  };
-}
-export function empty(): Draft {
-  return {
-    main: blank(),
-    annotation: blank(200),
-    scratch: blank(),
-    answer: "",
-  };
-}
+export { blank, empty } from "./paper";
 export type Item = {
   id: string;
   course: string;

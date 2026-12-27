@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref,watch,watchEffect,nextTick} from 'vue'
 import {Undo2,Redo2,PenLine,Highlighter,Eraser,Lasso,Hand,Trash2,Plus,Minus,GripHorizontal,Type,Sigma,ScanText,Maximize,Check,X,LocateFixed,Ellipsis} from 'lucide-vue-next'
-import {blank,type Paper,type Point,type Stroke,type Block} from '@inkprep/contracts'
+import type {Paper,Point,Stroke,Block} from '@inkprep/contracts'
+import {blank} from '@inkprep/contracts/paper'
 import {uid,clone,useStudy} from './store'
 import ModelAction from './ModelAction.vue'
 import NewPage from './NewPage.vue'
