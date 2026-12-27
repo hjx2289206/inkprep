@@ -403,3 +403,30 @@ test("长稿底部圈选后原地录入与移动，撤销保留未选笔迹", as
   await expect(strokes.first()).toHaveAttribute("d", first!);
   await expect(strokes).toHaveCount(2);
 });
+
+test("连续书写时模拟在前面插入例题，重新进题后批注仍跟着原题", async ({ page: p }) => {
+  await login(p);
+  await click(p, "开始练习");
+  await click(p, "连续书写");
+  const row = (index: number) => p.getByRole("article", { name: "第 " + index + " 题" });
+  await row(2).getByText("在这里写").click();
+  await write(p, "题面批注", 65);
+  const before = await row(2).locator(".surface path").getAttribute("d");
+  await expect(p.getByText("已保存")).toBeVisible();
+  // 只模拟课表元数据变化，批注仍从真实隔离库读取，不向新题写入。
+  await p.route(/\/api\/(today|study)/, async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const items = data.overview.items;
+    items.splice(1, 0, { ...items[0], id: "inserted.demo", title: "新增例题" });
+    await route.fulfill({ response, json: data });
+  });
+  await p.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(row(2)).toContainText("新增例题");
+  await expect(row(2).locator(".surface path")).toHaveCount(0);
+  await expect(row(3)).toContainText("选择极限值");
+  await expect(row(3).locator(".surface path")).toHaveAttribute("d", before!);
+  await row(3).getByText("进入本题").click();
+  await expect(p.locator(".questionRow")).toContainText("第 3 题");
+  await expect(p.locator("svg[aria-label=题面] path")).toHaveAttribute("d", before!);
+});
