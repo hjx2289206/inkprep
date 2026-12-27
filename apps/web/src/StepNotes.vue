@@ -52,14 +52,6 @@ async function check(detail: boolean) {
   });
   if (v) emit("close");
 }
-async function opinion() {
-  const current = sheet.value;
-  const v = await s.api("today?id=" + current.id);
-  if (s.sheet === current) {
-    s.sheet = v.sheet;
-    emit("close");
-  }
-}
 </script>
 <template>
   <div ref="form" :class="{ note: diagnosing }">
@@ -72,6 +64,7 @@ async function opinion() {
       :hidden="!diagnosing"
       v-if="!a.finished"
       purpose="transcribe"
+      :text="text"
       label="识别这一步"
       @result="text = $event"
     />
@@ -95,7 +88,7 @@ async function opinion() {
       purpose="diagnose"
       label="确认并请 AI 核对"
       :text="text"
-      @result="opinion"
+      @result="emit('close')"
     />
     <button v-if="diagnosing" class="plain" @click="emit('close')">
       取消核对

@@ -54,6 +54,7 @@ export async function migrate(sql: DB) {
  create index if not exists history_receipts on events(owner,(outcome->>'receipt')) where kind in ('submit','history','note','excerpt');
  create table if not exists model_grants(
  id uuid primary key,token text not null references sessions(token) on delete cascade,details jsonb not null,used uuid);
+ alter table model_grants add column if not exists pending jsonb;
  create index if not exists grants_by_session on model_grants(token);
  create table if not exists model_calls(
  op uuid primary key,owner uuid references users on delete cascade,batch text not null,state text not null,at_ms bigint not null);

@@ -7,7 +7,7 @@ import {
   type Permission,
   type Stroke,
 } from "@inkprep/contracts";
-import { load, findReceipt, type DB, type Identity } from "./db";
+import { hash, load, findReceipt, type DB, type Identity } from "./db";
 import { lookup, type State } from "./study";
 import { Problem, question } from "./content";
 import { ask, go } from "./transport";
@@ -208,31 +208,47 @@ export function models(sql: DB, engines: Engines, clock: () => number) {
         const reserved =
           await tx`insert into model_calls(op,owner,batch,state,at_ms) values(${input.op},${who.user},${engine.batch},'reserved',${clock()}) on conflict do nothing returning op`;
         if (!reserved.length) throw new Problem("这次请求已经发送", 409);
-        if (p.scope === "once")
-          await tx`update model_grants set used=${input.op} where id=${input.grant}`;
-      } else if (p.scope === "once")
+        if (p.scope === "once" || input.purpose === "diagnose")
+          await tx`update model_grants set used=${input.op},pending=null where id=${input.grant}`;
+      } else if (input.purpose === "diagnose") {
+        // 页面核对转写之前，只保存请求摘要和受限标签，不增加核对次数。
+        if (row.used !== input.op) deny();
+        const verdict = opinion === "OK" || opinion === "ERROR" ? opinion : "UNKNOWN";
+        const pending = { fingerprint: hash(JSON.stringify(input)), verdict };
+        await tx`update model_grants set pending=${tx.json(pending)} where id=${input.grant}`;
+      } else if (p.scope === "once") {
         await tx`delete from model_grants where id=${input.grant}`;
-      if (returning && input.purpose === "diagnose") {
-        const sheet = lookup(s, input.id);
-        const known = opinion === "OK" || opinion === "ERROR";
-        const message =
-          opinion === "OK"
-            ? "这一步看起来正确。"
-            : opinion === "ERROR"
-              ? "这一步可能有误，请复核。"
-              : "仅凭这一段还无法判断。";
-        recordStep(
-          sheet,
-          clock(),
-          input.source,
-          input.transcript,
-          { message, kind: known ? "check" : "unclear" },
-          "model",
-        );
-        await tx`update sheets set body=${tx.json(sheet)} where owner=${who.user} and id=${input.id}`;
-        await tx`insert into events(owner,op,kind,at_ms,fingerprint,outcome) values(${who.user},${input.op},'diagnose',${clock()},'model',${tx.json({ id: input.id })})`;
       }
       return { send };
+    });
+  }
+  async function confirm(who: Identity, body: unknown) {
+    const input = modelRequest.parse(body);
+    if (input.purpose !== "diagnose") deny();
+    return sql.begin(async (tx) => {
+      const now = clock();
+      const { s, locked } = await load(tx, who, now, input.id);
+      const [row] = await tx`select details,pending from model_grants
+        where id=${input.grant} and token=${who.token} and used=${input.op} for update`;
+      if (row?.pending?.fingerprint !== hash(JSON.stringify(input))) deny();
+      payload(s, locked, row.details, input, engines);
+      const sheet = lookup(s, input.id);
+      const verdict = row.pending.verdict;
+      const message = verdict === "OK"
+        ? "这一步看起来正确。"
+        : verdict === "ERROR"
+          ? "这一步可能有误，请复核。"
+          : "仅凭这一段还无法判断。";
+      recordStep(sheet, now, input.source, input.transcript,
+        { message, kind: verdict === "UNKNOWN" ? "unclear" : "check" }, "model");
+      if (row.details.scope === "once")
+        await tx`delete from model_grants where id=${input.grant}`;
+      else
+        await tx`update model_grants set pending=null where id=${input.grant}`;
+      await tx`update sheets set body=${tx.json(sheet)} where owner=${who.user} and id=${input.id}`;
+      await tx`insert into events(owner,op,kind,at_ms,fingerprint,outcome)
+        values(${who.user},${input.op},'diagnose',${now},${row.pending.fingerprint},${tx.json({ id: input.id })})`;
+      return { op: input.op, attempt: sheet.attempt };
     });
   }
   async function run(who: Identity, body: unknown) {
@@ -259,11 +275,8 @@ export function models(sql: DB, engines: Engines, clock: () => number) {
       await sql`update model_calls set state='returned' where op=${input.op}`;
       await prepare(who, input, true, text);
       if (cancel.signal.aborted) deny();
-      if (input.purpose === "diagnose") {
-        // 未提交时不显示模型的自由文本。核对意见走学习事件，不改写评分。
-        text = ["OK", "ERROR"].includes(text) ? text : "UNKNOWN";
-      }
-      return { text, op: input.op, id: input.id, revision: input.revision };
+      const receipt = { op: input.op, id: input.id, revision: input.revision };
+      return input.purpose === "diagnose" ? receipt : { ...receipt, text };
     } finally {
       running.delete(input.op);
     }
@@ -271,5 +284,5 @@ export function models(sql: DB, engines: Engines, clock: () => number) {
   function stop(user: string) {
     for (const r of running.values()) if (r.user === user) r.cancel.abort();
   }
-  return { revoke, grant, run, stop };
+  return { revoke, grant, run, confirm, stop };
 }

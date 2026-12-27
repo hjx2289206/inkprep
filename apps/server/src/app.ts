@@ -152,6 +152,7 @@ export async function app(
     return v;
   });
   api.post("/api/model", (req) => model.run(identity(req), req.body));
+  api.post("/api/model/confirm", (req) => model.confirm(identity(req), req.body));
   api.post("/api/grants", (req) => model.grant(identity(req), req.body));
   api.delete("/api/grants/:grant", async (req) => {
     await model.revoke(

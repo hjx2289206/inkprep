@@ -87,7 +87,7 @@ async function send() {
           ? { confirmed: true, transcript: text, detail: false, source }
           : { area: area || "main", source };
     const op = uid();
-    const result = await s.api("model", {
+    const payload = {
       ...request,
       purpose,
       op,
@@ -96,15 +96,19 @@ async function send() {
       revision,
       provider: data.provider,
       grant: grant.value,
-    });
-    if (
-      version === epoch &&
-      op === result.op &&
-      result.id === s.sheet?.id &&
-      s.sheet.revision === revision &&
-      text === props.text
-    )
-      emit("result", result.text);
+    };
+    const result = await s.api("model", payload);
+    const current = () => version === epoch && op === result.op &&
+      result.id === s.sheet?.id && s.sheet?.revision === revision && text === props.text;
+    if (!current()) return;
+    if (purpose === "diagnose") {
+      const received = await s.api("model/confirm", payload);
+      const attempt = s.sheet?.attempt;
+      if (!current() || received.op !== op || !attempt || attempt.finished ||
+          received.attempt.id !== id || received.attempt.help < attempt.help) return;
+      s.sheet!.attempt = received.attempt;
+    }
+    emit("result", result.text ?? "");
   } catch (e) {
     if (version === epoch) {
       s.error(e);
@@ -118,6 +122,9 @@ async function send() {
   }
 }
 watch(provider, revoke);
+watch(() => props.hidden, (hidden) => {
+  if (hidden && (working.value || dialog.value?.open)) void revoke();
+});
 watch(
   () => [
     props.text,

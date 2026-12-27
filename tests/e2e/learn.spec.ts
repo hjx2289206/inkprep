@@ -812,3 +812,37 @@ test('分数、选择和整数拒绝无效答案，修改后只冻结一次',asy
  await click(p,'复习');await click(p,'答错')
  await expect(p.locator('.line').filter({hasText:'第 2 题'})).toHaveCount(2)
 })
+test('改写转写后丢弃迟到意见，重开也不计核对（模拟）',async({page:p})=>{
+ await login(p);await click(p,'课程');await p.getByText('第 3 题',{exact:false}).click()
+ await write(p,'解答');await lasso(p,'解答');await click(p,'检查这一步')
+ const field=p.getByPlaceholder('输入推导步骤')
+ await field.fill('sin(3x)/(3x) → 1')
+ let release!:()=>void,ready!:()=>void
+ const wait=new Promise<void>(r=>release=r)
+ const returned=new Promise<void>(r=>ready=r)
+ let calls=0,applied=0
+ p.on('request',r=>{if(r.url().endsWith('/model/confirm'))applied++})
+ await p.route('**/api/model',async route=>{
+  calls++
+  const response=await route.fetch()
+  ready()
+  await wait
+  await route.fulfill({response})
+ })
+ await click(p,'确认并请 AI 核对');await click(p,'确认发送')
+ await returned
+ const cancelled=p.waitForResponse(r=>r.url().includes('/api/grants/')&&r.request().method()==='DELETE')
+ await field.fill('sin(3x) ~ 3x')
+ await cancelled
+ const completed=p.waitForResponse('**/api/model')
+ release()
+ await completed
+ await expect(field).toHaveValue('sin(3x) ~ 3x')
+ await click(p,'返回');await click(p,'继续练习')
+ await click(p,'辅导')
+ await expect(p.getByText('核对过步骤',{exact:true})).toHaveCount(0)
+ await expect(p.getByText('提交前 · AI 核对意见')).toHaveCount(0)
+ expect([calls,applied]).toEqual([1,0])
+ await click(p,'提交本题')
+ await expect(p.getByRole('heading',{name:'已交卷'})).toBeVisible()
+})
