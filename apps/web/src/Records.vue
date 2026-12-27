@@ -23,6 +23,10 @@ const wrong = computed(() =>
     <section class="card">
       <h3>独立复测</h3>
       <p v-if="!due.length">暂无待复测的题。</p>
+      <div v-else-if="s.guest" class="row wrap">
+        <small>刷新或关闭会清除体验记录。想隔天复测，请登录后再做题。</small>
+        <button class="plain" @click="s.auth = '登录'">登录或注册</button>
+      </div>
       <div class="line" v-for="id in due" :key="id">
         <div>
           {{ label(id) }}

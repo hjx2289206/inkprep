@@ -294,7 +294,8 @@ async function resume() {
         <template v-else>
           <template v-if="a.finished">
             <h2>{{ result }}</h2>
-            <p v-if="a.assisted">这次用过帮助，隔天再独立试一次。</p>
+            <p v-if="s.guest && o.due[q.id]">这次的复习安排只在体验期间保留。</p>
+            <p v-else-if="a.assisted">这次用过帮助，隔天再独立试一次。</p>
             <p v-else-if="a.correct === false || a.skipped">已加入复习，隔天再试一次。</p>
             <p v-if="a.seenBeforeSubmission">交卷前查看过旧解法，已安排下次复测。</p>
             <p v-if="a.uncertain">独立性待核实，复测已保留。</p>
