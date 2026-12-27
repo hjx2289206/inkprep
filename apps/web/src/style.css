@@ -23,7 +23,9 @@ p{color:var(--muted);margin:14px 0 22px}small{display:block;color:var(--muted);f
 .dashboard{display:grid;grid-template-columns:1.85fr 1fr;gap:20px;align-items:stretch}
 .card,.work{border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:26px 30px;min-width:0;overflow-wrap:anywhere}
 .card+.card,.row+.card{margin-top:18px}.dashboard .card{margin:0;min-height:245px}
-.hero{isolation:isolate;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;justify-content:center}.hero>svg{position:absolute;width:70%;right:-4%;bottom:0;height:100%;color:#996f44;z-index:-1;mask-image:linear-gradient(90deg,transparent,#000 32%)}.hero h2{font-size:38px;margin:20px 0 4px}.hero p{margin:0 0 25px}.hero .row{font-weight:500}
+.hero{isolation:isolate;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;justify-content:center}.campus{position:absolute;z-index:-1;inset:0 0 0 auto;width:76%;height:100%;object-fit:cover;object-position:64% 60%;mask-image:linear-gradient(90deg,transparent,#000 32%);mix-blend-mode:multiply;filter:saturate(.54)}
+.dark .campus{mix-blend-mode:normal;filter:brightness(.63) saturate(.5);mask-image:linear-gradient(90deg,transparent 6%,#000 58%)}
+.hero h2{font-size:38px;margin:20px 0 4px}.hero p{margin:0 0 25px}.hero .row{font-weight:500}
 .line{background:none;border:0;border-radius:0;border-top:1px solid var(--line);padding:16px 2px;width:100%;justify-content:flex-start;text-align:left;white-space:normal}
 .line:first-of-type{margin-top:16px}.line .right{text-align:right}
 .tick,.dot{display:inline-grid;place-items:center;width:20px;height:20px;border:1px solid var(--ink);border-radius:50%}.tick svg{width:14px}
@@ -62,12 +64,12 @@ aside p{color:var(--ink);line-height:1.85}aside h3{margin:12px 0}
 .mobileNav{display:none}
 @media(max-width:960px){
 main,.bar{padding-left:20px;padding-right:20px}nav{gap:10px}
-.dashboard{grid-template-columns:100%}.dashboard .card{min-height:auto}.hero{min-height:260px!important}.plan{grid-row:2}.hero>svg{width:67%}
+.dashboard{grid-template-columns:100%}.dashboard .card{min-height:auto}.hero{min-height:260px!important}.plan{grid-row:2}.campus{width:76%}
 .split.aside{display:block}aside{position:fixed;bottom:0;left:0;right:0;top:auto;z-index:6;background:var(--paper);box-shadow:0 -6px 30px #2619081a;border:1px solid var(--line);border-radius:14px 14px 0 0;max-height:47dvh;padding:10px 22px 28px}.split.aside article{padding-bottom:45dvh}
 }
 @media(max-width:700px){
 nav{display:none}.bar{height:54px}.brand{font-size:22px}main{padding:22px 13px 98px}h1{font-size:34px;margin:0 0 18px}h2{font-size:23px}h3{font-size:19px}.heading{flex-wrap:wrap;gap:8px;margin-bottom:18px}.heading>span{font-size:14px}.heading .right{font-size:0;gap:0}.heading svg{display:none}.heading select{font-size:14px;padding:6px}
-.dashboard{gap:12px}.card{padding:18px}.hero h2{font-size:29px}.hero{min-height:220px!important}.hero>svg{width:74%;right:-16%;opacity:.75}.mobileNav{display:flex;position:fixed;bottom:0;left:0;right:0;z-index:3;justify-content:space-evenly;border-top:1px solid var(--line);background:var(--paper);padding-bottom:env(safe-area-inset-bottom)}
+.dashboard{gap:12px}.card{padding:18px}.hero h2{font-size:29px}.hero{min-height:220px!important}.campus{width:60%;object-position:78% 50%;mask-image:linear-gradient(90deg,transparent 0,#000 42%)}.mobileNav{display:flex;position:fixed;bottom:0;left:0;right:0;z-index:3;justify-content:space-evenly;border-top:1px solid var(--line);background:var(--paper);padding-bottom:env(safe-area-inset-bottom)}
 .mobileNav button{display:flex;flex-direction:column;font-size:12px;min-width:58px;gap:4px;color:var(--muted)}.mobileNav .here{color:var(--ink);background:var(--bg)}
 .row,.line{gap:7px}.wide{padding:0}.questionRow{flex-wrap:nowrap;gap:2px}.questionRow small{font-size:11px}.questionRow button{padding:3px}.questionRow .purple svg{display:none}.questionRow .purple{padding:6px}.split.aside article{padding-bottom:48dvh}.work{border:0}.crumb{padding:4px 8px;font-size:12px}.crumb small{font-size:11px}
 article,.notepad{padding:6px 12px}.questionRow button{font-size:13px}.tools{gap:1px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.tools button{flex-shrink:0}.tools select{min-width:49px}.tools i{display:none}.tools button{min-width:32px;padding:5px}.tools strong{display:none}

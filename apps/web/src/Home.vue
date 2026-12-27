@@ -26,10 +26,6 @@ function showHistory(id:string){
  s.history(id)
 }
 async function newPage(){await s.run({type:'page',book:book.value,title:title.value},true)}
-const grid=Array.from({length:31},(_,i)=>Array.from({length:65},(_,j)=>{
- const x=(j-32)/8,y=(i-15)/4
- return [220+35*x+19*y,138+10*y-90*Math.cos(Math.hypot(x,y)*1.6)/(1+0.24*(x*x+y*y))]
-}))
 </script>
 <template>
 <template v-if="s.page==='今日'">
@@ -37,19 +33,19 @@ const grid=Array.from({length:31},(_,i)=>Array.from({length:65},(_,j)=>{
 <label class="right row"><Clock/>可用时间<select aria-label="可用时间" :value="o.minutes" @change="s.run({type:'minutes',value:+($event.target as HTMLSelectElement).value})"><option v-for="m in [15,30,60,120,0]" :value="m">{{m?m+' 分钟':'休息'}}</option></select></label></div>
 <div class="dashboard">
 <section class="card hero">
-<svg viewBox="0 0 435 255" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width=".85"><polyline v-for="line in grid" :points="line.join(' ')"/><polyline v-for="(_,i) in grid[0]" :points="grid.map(l=>l[i]).join(' ')"/></g></svg>
+<img class="campus" src="./assets/campus.jpg" alt="" fetchpriority="high"/>
 <div class="row"><BookOpen/>{{item(focus).course}} · 专题练习</div>
 <h2>{{item(focus).chapter}}</h2><p>第 {{index(focus)}} 题　·　约 5 分钟</p>
 <button class="primary" @click="s.open(focus)">{{records(focus).length?'继续练习':'开始练习'}} <ArrowRight/></button>
 </section>
 <section class="card review"><h3><RotateCcw/>今日复习</h3>
 <h2>{{ready.length?ready.length+' 题待复测':due.length?'下一次复测':'暂无到期复测'}}</h2>
-<p>{{ready.length?'从空白稿纸开始，独立完成一次。':due.length?label(due[0])+'　'+fmt(o.due[due[0]]):'答错或用过提示的题，会在这里等你。'}}</p>
+<p>{{ready.length?'从空白稿纸开始，独立完成一次。':due.length?label(due[0])+'　'+fmt(o.due[due[0]]):'答错或用过提示的题，隔天再独立练一次。'}}</p>
 <button v-if="ready.length" @click="s.open(ready[0],'review')">开始复测 <ArrowRight/></button><button v-else @click="s.go('复习')">查看复习 <ArrowRight/></button></section>
 <section class="card plan">
 <div class="row"><h3>我的安排</h3><small>已完成 {{o.plan.filter(done).length}} / {{o.plan.length}}</small><button class="right" @click="picker=!picker"><Plus/>添加任务</button></div>
 <template v-if="picker"><button v-for="q in o.items" class="line" @click="s.run({type:'plan',item:q.id})">{{label(q.id)}} <span class="right">{{o.plan.includes(q.id)?'移出':'加入今日'}}</span></button></template>
-<template v-else><p v-if="!o.plan.length">今天还没有安排。选几道题，按自己的节奏练。</p>
+<template v-else><p v-if="!o.plan.length">选择今天想练的题目，随时可以调整。</p>
 <button class="line" v-for="id in o.plan" @click="s.open(id)"><span class="tick" :class="{filled:done(id)}"><Check v-if="done(id)"/></span>{{label(id)}}<small class="right">5 分钟</small></button></template>
 </section>
 <section class="card"><h3><NotebookPen/>最近笔记</h3><p v-if="s.guest">登录后可保存笔记，换设备接着写。</p><p v-else-if="!o.pages.length">把常用公式和推导记在一起。</p>
