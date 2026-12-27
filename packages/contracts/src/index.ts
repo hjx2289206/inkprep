@@ -91,6 +91,8 @@ export type Attempt = {
   checked: boolean;
   selfMistake?: number;
   submittedRevision?: number;
+  completedDay?: string;
+  stepSummary?: { independent: number; practice?: string };
   finished?: number;
   correct?: boolean | null;
   skipped?: boolean;
@@ -124,6 +126,9 @@ export type Overview = {
   due: Record<string, number>;
   flags: Record<string, string[]>;
   minutes: number;
+  todayDone: string[];
+  completed: string[];
+  dismissed?: string[];
   plan: string[];
   zone: string;
   ai: boolean;
@@ -165,7 +170,8 @@ export const actions = z.discriminatedUnion("type", [
   z.object({ type: z.literal("page"), book: name, title: name }),
   z.object({ type: z.literal("goal"), name }),
   z.object({ type: z.literal("minutes"), value: z.int().min(0).max(1440) }),
-  z.object({ type: z.literal("plan"), item }),
+  z.object({ type: z.literal("plan"), item, include: z.boolean() }),
+  z.object({ type: z.literal("dismiss"), item }),
   z.object({
     type: z.literal("flag"),
     item,

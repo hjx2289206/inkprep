@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Action, Feedback, Sheet } from "@inkprep/contracts";
+import type { Action, Feedback, Sheet, Attempt } from "@inkprep/contracts";
 import { Problem } from "./content";
 
 type Note = Pick<
@@ -102,6 +102,22 @@ export function checkStep(
   };
 }
 
+export function summarize(a: Attempt) {
+  if (!a.finished) return;
+  const notes = a.feedback.filter((f) => !f.withdrawn && f.origin === "rule");
+  if (!notes.length) {
+    delete a.stepSummary;
+    return;
+  }
+  const skills = notes
+    .filter((f) => f.independent)
+    .flatMap((f) => f.demonstrated ?? []);
+  a.stepSummary = {
+    independent: new Set(skills).size,
+    practice: notes.findLast((f) => f.practice)?.practice,
+  };
+}
+
 export function recordStep(
   sheet: Sheet,
   time: number,
@@ -133,6 +149,7 @@ export function recordStep(
     independent: !a.assisted && !a.checked && !a.finished,
     ...note,
   });
+  summarize(a);
   if (!a.finished && note.kind !== "unclear") {
     a.checked = true;
     a.help++;

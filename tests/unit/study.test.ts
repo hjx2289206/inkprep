@@ -374,3 +374,26 @@ test("复测中收到较早旧稿的查看，保留原答，结束后仍需独�
   assert.equal(checked.sheet?.attempt?.seenBeforeSubmission, true);
   assert.equal(checked.overview.due[item], time + day);
 });
+
+test("同一天显式加入不抵消，跨学习日更新安排，实际经过 24 小时才可复测", async () => {
+  time = monday;
+  const send = await client();
+  const plan = { type: "plan", item, include: true } as const;
+  await send(plan);
+  const phone = await send(plan);
+  assert.deepEqual(phone.overview.plan, [item]);
+  const attempt = (await send(open)).sheet!;
+  const submitted = await send(submit(attempt.id, "0"));
+  assert.deepEqual(submitted.overview.todayDone, [item]);
+  time = monday + 8 * 3600000 - 1;
+  const late = await send({ type: "minutes", value: 0 });
+  assert.deepEqual(late.overview.plan, [item]);
+  assert.deepEqual(late.overview.todayDone, [item]);
+  time++;
+  const next = await send({ type: "goal", name: "考研数学" });
+  assert.deepEqual(next.overview.plan, []);
+  assert.deepEqual(next.overview.completed, [item]);
+  assert.deepEqual((await send(plan)).overview.todayDone, []);
+  assert.equal(next.overview.due[item], monday + day);
+  await send({ ...open, mode: "review" }, 409);
+});

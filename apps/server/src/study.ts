@@ -1,4 +1,4 @@
-import { diagnose } from "./steps";
+import { diagnose, summarize } from "./steps";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual as same } from "node:util";
 import {
@@ -13,7 +13,7 @@ import { question, items, grade, Problem } from "./content";
 export const day = 86400000;
 export type Profile = Pick<
   Overview,
-  "goals" | "last" | "due" | "flags" | "minutes" | "plan" | "ai"
+  "goals" | "last" | "due" | "flags" | "minutes" | "plan" | "ai" | "dismissed"
 > & { planDay: string };
 // 概览不携带原稿、转换稿、提示和诊断原文。
 type SheetHeader = Pick<Sheet, "id" | "revision" | "book" | "title"> & {
@@ -87,8 +87,18 @@ export function view(s: State, time: number, id?: string): View {
       title: x.title!,
       revision: x.revision,
     }));
+  const completed = new Set<string>(),
+    todayDone = new Set<string>();
+  for (const { attempt: a } of s.sheets) {
+    if (!a?.finished) continue;
+    completed.add(a.item);
+    if ((a.completedDay ?? studyDay(a.finished, zone)) === p.planDay)
+      todayDone.add(a.item);
+  }
   const overview = {
     ...p,
+    completed: [...completed],
+    todayDone: [...todayDone],
     user,
     email,
     zone,
@@ -195,7 +205,12 @@ export function apply(
       return {};
     case "plan":
       question(act.item);
-      p.plan = toggle(p.plan, act.item);
+      if (p.plan.includes(act.item) !== act.include)
+        p.plan = toggle(p.plan, act.item);
+      return {};
+    case "dismiss":
+      question(act.item);
+      p.dismissed = [...new Set([...(p.dismissed ?? []), act.item])];
       return {};
     case "flag":
       question(act.item);
@@ -284,6 +299,7 @@ export function apply(
     const f = a.feedback.find((f) => f.id === act.feedback);
     if (!f) throw new Problem("未找到这条核对记录");
     f.withdrawn = true;
+    summarize(a);
     return { id };
   }
   if (act.type === "mistake") {
@@ -322,6 +338,8 @@ export function apply(
       throw new Problem("请先转为普通练习", 409);
     a.correct = act.skip ? null : grade(q, act.draft);
     a.finished = now;
+    a.completedDay = studyDay(now, s.zone);
+    summarize(a);
     a.submittedRevision = x.revision;
     a.skipped = act.skip;
     x.draft = act.draft;

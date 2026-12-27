@@ -95,6 +95,8 @@ export function resetPlan(s: State, now: number) {
   const today = studyDay(now, s.zone);
   if (s.profile.planDay !== today) {
     s.profile.plan = [];
+    s.profile.dismissed = [];
+    s.profile.minutes = 30;
     s.profile.planDay = today;
   }
 }
