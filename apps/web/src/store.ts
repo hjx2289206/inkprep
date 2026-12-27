@@ -6,6 +6,8 @@ export function clone<T>(x: T): T {
   return JSON.parse(JSON.stringify(x));
 }
 export const uid = () => crypto.randomUUID();
+const connectionLost = "暂时无法连接，联网后再试";
+const awaitingResult = "暂时没收到交卷结果，请查询后再继续";
 type ApiError = Error & { status?: number; changed?: boolean };
 
 export const useStudy = defineStore("study", () => {
@@ -23,6 +25,7 @@ export const useStudy = defineStore("study", () => {
     verifying = ref(false);
   const pendingSubmit = ref("");
   const penOnly = ref(false);
+  const hinting = ref(new Set<string>());
   const item = computed(() =>
     overview.value?.items.find((q) => q.id === sheet.value?.attempt?.item),
   );
@@ -91,6 +94,7 @@ export const useStudy = defineStore("study", () => {
     auth.value = "登录";
     pendingSubmit.value = "";
     penOnly.value = false;
+    hinting.value.clear();
     switching.value = false;
     busy.value = false;
     verifying.value = false;
@@ -129,6 +133,7 @@ export const useStudy = defineStore("study", () => {
     }
     if (sample && data.progress) progress = data.progress;
     offline.value = false;
+    if (notice.value === connectionLost) notice.value = "";
     return data;
   }
   function error(e: unknown) {
@@ -139,7 +144,7 @@ export const useStudy = defineStore("study", () => {
       return;
     }
     offline.value = true;
-    notice.value = "暂时无法连接，联网后再试";
+    notice.value = connectionLost;
   }
   function closeSheet(next: string) {
     neighbors.value = {};
@@ -218,6 +223,7 @@ export const useStudy = defineStore("study", () => {
           ? { done: false }
           : await api("status/" + pendingSubmit.value);
         submitToken("");
+        if (notice.value === awaitingResult) notice.value = "";
         if (r.done) display(r.view, true);
         else notice.value = "提交尚未收到，请核对后重新提交";
       }
@@ -300,12 +306,39 @@ export const useStudy = defineStore("study", () => {
       return result as View;
     } catch (e) {
       if (before !== epoch) return;
-      if ((e as ApiError).status && pendingSubmit.value) submitToken("");
+      const status = (e as ApiError).status;
+      if (pendingSubmit.value && status && status < 500 && status !== 408) submitToken("");
       error(e);
+      if (status && pendingSubmit.value) notice.value = awaitingResult;
       if ((e as ApiError).status === 409 && sheet.value?.attempt?.finished)
         closeSheet("复习");
     } finally {
       if (before === epoch) busy.value = false;
+    }
+  }
+  async function hint() {
+    const id = sheet.value?.id;
+    if (!id || busy.value || hinting.value.has(id) || pendingSubmit.value) return;
+    const before = epoch;
+    hinting.value.add(id);
+    try {
+      if (!(await flush()) || sheet.value?.id !== id) return;
+      const { revision, attempt } = sheet.value;
+      const action = { type: "hint", id, revision, help: attempt!.help } as const;
+      // 游客只有一份页内进度，操作按顺序处理。
+      if (guest.value) return await run(action);
+      const v: View = await api("study", { op: uid(), action });
+      const current = sheet.value?.attempt;
+      const received = v.sheet?.attempt;
+      if (!current || current.id !== id || current.finished || received?.id !== id ||
+          current.help > received.help) return;
+      current.hints = received.hints;
+      current.assisted = received.assisted;
+      current.help = received.help;
+    } catch (e) {
+      if (before === epoch && sheet.value?.id === id) error(e);
+    } finally {
+      if (before === epoch) hinting.value.delete(id);
     }
   }
   async function go(next: string) {
@@ -589,6 +622,8 @@ export const useStudy = defineStore("study", () => {
     note,
     changed,
     run,
+    hint,
+    hinting,
     refresh,
     api,
     flush,

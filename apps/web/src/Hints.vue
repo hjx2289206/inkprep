@@ -10,10 +10,7 @@ const steps = computed<Hint[]>(() =>
 );
 const current = computed(() => steps.value.at(-1));
 const count = computed(() => s.item!.hintCount ?? 0);
-function more() {
-  const x = s.sheet!;
-  s.run({ type: "hint", id: x.id, revision: x.revision, help: a.value.help });
-}
+const waiting = computed(() => s.hinting.has(a.value.id));
 </script>
 <template>
   <template v-if="current && !a.finished">
@@ -34,8 +31,8 @@ function more() {
     <p v-if="!steps.length">看提示后，这次不计为独立完成。</p>
     <div class="row wrap actions">
       <small v-if="count === steps.length">本题提示已看完</small>
-      <button v-else :disabled="s.offline || s.busy" @click="more">
-        {{ steps.length ? "再提示一步" : "看提示" }}
+      <button v-else :disabled="s.offline || s.busy || waiting" @click="s.hint">
+        {{ waiting ? "正在获取…" : steps.length ? "再提示一步" : "看提示" }}
       </button>
       <button @click="$emit('close')">我自己试试</button>
     </div>

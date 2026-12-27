@@ -39,6 +39,7 @@ function update(area:'main'|'scratch'|'annotation',paper:Paper){
 }
 function coordinates(){return {id:x.value.id,revision:x.value.revision,help:a.value!.help}}
 async function submit(skip=false){
+ if(s.hinting.has(x.value.id)||s.offline)return
  const v=await s.run({type:'submit',...coordinates(),draft:x.value.draft,skip})
  if(v?.sheet?.attempt?.finished)panel.value=true
 }
@@ -88,12 +89,12 @@ async function resume(){
 <button class="plain" :disabled="!idx" @click="s.open(list[idx-1].id)"><ChevronLeft/>上一题</button>
 <template v-if="!a.finished&&!readonly">
 <label v-if="q.kind!=='choice'" class="flex"><input :placeholder="q.kind==='written'?'也可输入解答':q.kind==='integer'?'填写整数':'填写整数或分数'" v-model="draft.answer" @input="s.changed" @keyup.enter="submit()"/></label>
-<button class="primary" :disabled="s.offline||s.busy" @click="submit()">提交本题</button>
+<button class="primary" :disabled="s.offline||s.busy||s.hinting.has(x.id)" @click="submit()">提交本题</button>
 </template>
 <template v-else><strong>{{draft.answer}}</strong><button v-if="a.finished" @click="explain">{{result}} · 看解析</button></template>
 <button v-if="idx+1<list.length" class="plain" @click="s.open(list[idx+1].id)">下一题<ChevronRight/></button>
 </div>
-<div v-if="!readonly" class="row wrap minor"><button v-if="!a.finished&&!review" class="plain" @click="submit(true)">不会做，看解析</button>
+<div v-if="!readonly" class="row wrap minor"><button v-if="!a.finished&&!review" class="plain" :disabled="s.offline||s.hinting.has(x.id)" @click="submit(true)">不会做，看解析</button>
 <button v-if="review" @click="resume">转为普通练习</button>
 <button class="plain right" :class="{selected:flags.includes('不熟')}" @click="s.run({type:'flag',item:q.id,flag:'不熟'})">标记不熟</button>
 <button v-if="a.finished" @click="s.open(q.id,'again')">重新练习</button></div>
