@@ -50,8 +50,9 @@ async function resume(){
 <button v-if="x.snapshot" :class="{selected:frozen}" @click="copy=-1;frozen=true">交卷原稿</button>
 <button v-for="(_,i) in x.copies" :class="{selected:copy===i}" @click="frozen=false;copy=i">冲突副本 {{i+1}}</button>
 </div>
+<div v-if="s.pendingSubmit" class="note">正在核实交卷结果 <button @click="s.refresh">查询结果</button></div>
 <div v-if="q&&a" class="split" :class="{aside:panel}">
-<article>
+<article :inert="!!s.pendingSubmit||s.busy">
 <div class="row wrap questionRow"><small>第 {{idx+1}} 题　/　共 {{list.length}} 题</small>
 <small v-if="a.assisted">已获帮助</small><small v-else-if="a.checked">核对过步骤</small>
 <button class="plain right" aria-label="收藏" @click="s.run({type:'flag',item:q.id,flag:'收藏'})"><Bookmark :fill="flags.includes('收藏')?'currentColor':'none'"/></button>

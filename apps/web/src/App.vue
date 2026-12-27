@@ -3,7 +3,7 @@ import {defineAsyncComponent,ref,onMounted} from 'vue'
 import {BookOpen,CalendarDays,CircleUserRound,RotateCcw,Sparkles,X,Moon,Sun} from 'lucide-vue-next'
 import {useStudy} from './store'
 import Home from './Home.vue'
-const Work=defineAsyncComponent(()=>import('./Work.vue'))
+const Work=defineAsyncComponent({loader:()=>import('./Work.vue'),onError(_,retry){s.notice='练习页未加载完成，联网后将重试';window.addEventListener('online',()=>{s.notice='';retry()},{once:true})}})
 const s=useStudy(),email=ref(''),pass=ref(''),dark=ref(localStorage.getItem('theme')==='dark')
 const mobile=['今日','课程','AI 导师','复习','我的'],icons=[CalendarDays,BookOpen,Sparkles,RotateCcw,CircleUserRound]
 function theme(){document.documentElement.classList.toggle('dark',dark.value);localStorage.setItem('theme',dark.value?'dark':'light')}

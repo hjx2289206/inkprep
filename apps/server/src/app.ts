@@ -112,5 +112,6 @@ export async function app(sql: DB, clock = Date.now) {
       guestKey(req),
     ),
   );
+  api.get('/api/status/:op',req=>db.status(identity(req),clock(),z.object({op:uuid}).parse(req.params).op,guestKey(req)))
   return api;
 }

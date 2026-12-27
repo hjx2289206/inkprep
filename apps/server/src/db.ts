@@ -165,5 +165,16 @@ export function repository(sql: DB) {
       return output(s, now, id, result, cmd);
     });
   }
-  return { run, guest, forget: (key: string) => guests.delete(key) };
+  async function status(who:Identity,now:number,op:string,key?:string){
+    if(key){
+      const g=guests.get(key),entry=g?.events.get(op)
+      return g&&entry?{done:true,view:view(g.s,now,entry.outcome.id)}:{done:false}
+    }
+    return sql.begin(async tx=>{
+      const {s}=await load(tx,who,now)
+      const [entry]=await tx`select outcome from events where owner=${who.user} and op=${op} and kind='submit'`
+      return entry?{done:true,view:view(s,now,entry.outcome.id)}:{done:false}
+    })
+  }
+  return { run, guest,status, forget: (key: string) => guests.delete(key) };
 }

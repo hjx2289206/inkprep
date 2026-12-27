@@ -13,9 +13,10 @@ let epoch=0
 const prefix=()=>location.origin+'/'+user.value+'/'
 const tab=uid()
 const queue=new Map<string,Pending>()
-let pendingSubmit='',timer=0,writing=Promise.resolve(),flight:Promise<boolean>|undefined
+const pendingSubmit=ref('')
+let timer=0,writing=Promise.resolve(),flight:Promise<boolean>|undefined
 function reset(){
- epoch++;user.value='';guest.value='';overview.value=undefined;sheet.value=undefined;page.value='今日';notice.value='';status.value='';queue.clear();auth.value='登录';pendingSubmit='';switching.value=false;busy.value=false
+ epoch++;user.value='';guest.value='';overview.value=undefined;sheet.value=undefined;page.value='今日';notice.value='';status.value='';queue.clear();auth.value='登录';pendingSubmit.value='';switching.value=false;busy.value=false
 }
 async function api(path:string,body?:unknown,method=body?'POST':'GET'){
  const before=epoch
@@ -52,7 +53,7 @@ function persist(key:string,value?:Pending){
 }
 function changed(){
  const x=sheet.value
- if(!x||pendingSubmit)return
+ if(!x||pendingSubmit.value)return
  const key=prefix()+tab+'/'+x.id
  const record:Pending={op:uid(),action:{type:'save',id:x.id,revision:x.revision,draft:clone(x.draft)}}
  queue.set(key,record);status.value='保存中…';persist(key,record)
@@ -62,11 +63,12 @@ async function sync(){
  if(!user.value)return false
  const before=epoch
  try{
- if(pendingSubmit){
- const r=await api('status/'+pendingSubmit)
- if(r.done)display(r.view)
+ if(pendingSubmit.value){
+ const r=await api('status/'+pendingSubmit.value)
+ sessionStorage.removeItem(prefix()+'submit')
+ if(r.done)display(r.view,true)
  else notice.value='提交尚未收到，请核对后重新提交'
- pendingSubmit=''
+ pendingSubmit.value=''
  }
  for(const [key,record] of queue){
  const a=record.action
@@ -79,7 +81,7 @@ async function sync(){
  if(sheet.value?.id===a.id)sheet.value.revision=v.sheet!.revision
  return sync()
  }
- if(latest===record){queue.delete(key);persist(key);display(v)}
+ if(latest===record){queue.delete(key);persist(key);display(v);if(v.conflict)return false}
  else return sync()
  }
  return true
@@ -107,20 +109,24 @@ async function run(action:Action,select=false){
  const x=sheet.value
  if('revision' in action&&x?.id===action.id){
  action.revision=x.revision
- if('help' in action)action.help=x.attempt!.help
+ if('help' in action&&action.help!==x.attempt!.help){notice.value='练习已更新，请重新核对';return}
  }
  const op=uid()
- if(action.type==='submit')pendingSubmit=op
+ if(action.type==='submit'){
+ pendingSubmit.value=op
+ if(!guest.value)sessionStorage.setItem(prefix()+'submit',op)
+ }
  const result=await api('study',{op,action})
- pendingSubmit=''
+ if(pendingSubmit.value)sessionStorage.removeItem(prefix()+'submit')
+ pendingSubmit.value=''
  display(result,select)
  return result as View
- }catch(e:any){if(e.status)pendingSubmit='';error(e)}
+ }catch(e:any){if(e.status){pendingSubmit.value='';sessionStorage.removeItem(prefix()+'submit')};error(e)}
  finally{busy.value=false}
 }
 async function go(next:string){
  if(busy.value)return
- if(!await flush()&&queue.size)return
+ if(!await flush()&&queue.size){if(next==='我的')switching.value=true;return}
  sheet.value=undefined;page.value=next;notice.value='';window.scrollTo(0,0)
  try{display(await api('today'))}catch(e){error(e)}
 }
@@ -135,6 +141,7 @@ async function note(id:string){
 async function enter(id:string,isGuest=false){
  reset();user.value=id;guest.value=isGuest?id:'';auth.value=''
  if(!isGuest){
+ pendingSubmit.value=sessionStorage.getItem(prefix()+'submit')||''
  publicDevice.value=localStorage.getItem('public')==='true'
  for(const [k,v] of await entries<string,Pending>())if(k.startsWith(prefix()))queue.set(k,v)
  }
@@ -164,7 +171,8 @@ async function leave(choice=''){
  reset()
 }
 async function refresh(){
- if(!user.value||guest.value||busy.value)return
+ if(!user.value||busy.value)return
+ if(guest.value){if(await flush())try{display(await api('today'))}catch(e){error(e)};return}
  try{
  if(localStorage.getItem('signed-out')||(await api('session')).user!==user.value){reset();return}
  if(!await flush())return
@@ -175,7 +183,7 @@ async function refresh(){
  if(sheet.value&&!sheet.value.attempt?.finished&&!queue.size){
  const id=sheet.value.id
  const fresh=await api('today?id='+id)
- if(!queue.size&&!busy.value&&sheet.value?.id===id&&fresh.sheet.revision!==sheet.value.revision)display(fresh)
+ if(!queue.size&&!busy.value&&sheet.value?.id===id&&(fresh.sheet.revision!==sheet.value.revision||fresh.sheet.attempt?.help!==sheet.value.attempt?.help))display(fresh)
  }
  }catch(e:any){if(e.status===409){sheet.value=undefined;page.value='进展'}else error(e)}
 }
@@ -192,5 +200,5 @@ window.addEventListener('pageshow',e=>{if(e.persisted)refresh()})
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
 window.setInterval(()=>{if(!document.hidden&&!offline.value&&!queue.size)refresh()},15000)
 watch(page,name=>document.title='InkPrep · '+name)
-return {page,sheet,overview,auth,publicDevice,guest,notice,status,busy,offline,switching,item,boot,login,demo,leave,open,go,history,note,changed,run,refresh,api,flush,error}
+return {pendingSubmit,page,sheet,overview,auth,publicDevice,guest,notice,status,busy,offline,switching,item,boot,login,demo,leave,open,go,history,note,changed,run,refresh,api,flush,error}
 })
