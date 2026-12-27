@@ -12,7 +12,12 @@ import { models, type Engines } from "./models";
 import { initial } from "./study";
 const derive = promisify(scrypt);
 const uuid = z.uuid();
-export async function app(sql: DB, clock = Date.now, engines: Engines = {}) {
+export async function app(
+  sql: DB,
+  clock = Date.now,
+  engines: Engines = {},
+  loginLimit = 25,
+) {
   await migrate(sql);
   const api = Fastify({ bodyLimit: 8388608 });
   const db = repository(sql);
@@ -45,7 +50,14 @@ export async function app(sql: DB, clock = Date.now, engines: Engines = {}) {
     if (error instanceof Problem)
       return res.code(error.statusCode).send({ error: error.message });
     if (error instanceof z.ZodError)
-      return res.code(422).send({ error: "请检查输入内容，密码至少 8 位" });
+      return res
+        .code(422)
+        .send({
+          error:
+            req.url === "/api/sessions"
+              ? "请检查邮箱和密码，密码至少 8 位"
+              : "这次修改没有保存，请检查内容后重试",
+        });
     const status = (error as { statusCode?: number }).statusCode ?? 500;
     if (status === 500)
       console.error(
@@ -55,7 +67,12 @@ export async function app(sql: DB, clock = Date.now, engines: Engines = {}) {
         (error as { code?: string }).code,
       );
     res.code(status).send({
-      error: status === 429 ? "操作太快，请稍后再试" : "暂时无法完成，请重试",
+      error:
+        status === 413
+          ? "这页的内容较多，请保留此页，精简后再保存"
+          : status === 429
+            ? "操作太快，请稍后再试"
+            : "暂时无法完成，请重试",
     });
   });
   const token = (req: FastifyRequest) => hash(req.cookies.session ?? "");
@@ -64,11 +81,15 @@ export async function app(sql: DB, clock = Date.now, engines: Engines = {}) {
     user: uuid.parse(req.headers["x-user"]),
   });
   const guest = guestPractice();
-  const limit = { config: { rateLimit: { max: 25, timeWindow: "1 minute" } } };
+  const limit = {
+    config: { rateLimit: { max: loginLimit, timeWindow: "1 minute" } },
+  };
   api.post("/api/guest", limit, async () => guest.start(clock()));
   api.post("/api/guest/study", async (req) => guest.run(clock(), req.body));
   api.post("/api/sessions", limit, async (req, res) => {
-    const { email, password, zone, register } = credentials.parse(req.body);
+    const { email, password, zone, register, publicDevice } = credentials.parse(
+      req.body,
+    );
     try {
       new Intl.DateTimeFormat("zh", { timeZone: zone });
     } catch {
@@ -91,13 +112,13 @@ export async function app(sql: DB, clock = Date.now, engines: Engines = {}) {
     const secret = randomBytes(32).toString("hex");
     await model.revoke({ token: token(req), user: "" });
     await sql`delete from sessions where token=${token(req)}`;
-    await sql`insert into sessions values(${hash(secret)},${user},now()+interval '14 days')`;
+    await sql`insert into sessions(token,owner,expires,public_device) values(${hash(secret)},${user},now()+interval '14 days',${publicDevice})`;
     res.setCookie("session", secret, {
       path: "/",
       httpOnly: true,
       sameSite: "strict",
       secure: req.protocol === "https",
-      maxAge: 1209600,
+      maxAge: publicDevice ? undefined : 1209600,
     });
     return { user };
   });
@@ -109,8 +130,11 @@ export async function app(sql: DB, clock = Date.now, engines: Engines = {}) {
   });
   api.get("/api/session", async (req) => {
     const [session] =
-      await sql`select owner from sessions where token=${token(req)} and expires>now()`;
-    return { user: session?.owner ?? null };
+      await sql`select owner,public_device from sessions where token=${token(req)} and expires>now()`;
+    return {
+      user: session?.owner ?? null,
+      publicDevice: session?.public_device ?? false,
+    };
   });
   api.get("/api/today", (req) =>
     db.run(

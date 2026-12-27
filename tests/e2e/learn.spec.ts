@@ -129,7 +129,7 @@ test('断网扩展与公式在清空冲突后单独保留',async({page:p,browser
  await expect(p.locator('svg[aria-label=草稿纸]')).toHaveAttribute('viewBox','0 0 720 900')
  await expect(p.locator('.surface path')).toHaveCount(2)
  await expect(p.locator('.block .katex')).toHaveCount(1)
- expect(await p.locator('.block').evaluate(el=>el.style.transform)).toBe(transform)
+ await expect.poll(()=>p.locator('.block').evaluate(el=>el.style.transform)).toBe(transform)
  await click(p,'当前稿')
  await expect(p.locator('.surface path')).toHaveCount(0)
  await expect(p.locator('.block')).toHaveCount(0)
@@ -405,4 +405,92 @@ test('游客登录失败能回到笔迹，注册和登录都不合并体验记�
  await click(p,'开始练习')
  await expect(p.locator('.surface path')).toHaveCount(0)
  await expect(p.getByText('已获帮助')).toHaveCount(0)
+})
+
+test('公用设备不暂存，取消保留修改，重试成功后换账号',async({page:p})=>{
+ await p.goto('/'); await click(p,'注册账号')
+ await p.locator('input[type=email]').fill(randomUUID()+'@example.test')
+ await p.locator('input[type=password]').fill('Test-only-8401')
+ await p.getByLabel('这是公用设备').check();await click(p,'注册')
+ await click(p,'开始练习')
+ const cookie=(await p.context().cookies()).find(x=>x.name==='session')
+ expect(cookie?.expires).toBe(-1)
+ await p.reload();await click(p,'继续练习')
+ await expect(p.locator('svg[aria-label=草稿纸]')).toBeVisible()
+ await p.context().setOffline(true);await write(p)
+ await click(p,'我的')
+ await expect(button(p,'暂存本机并切换')).toHaveCount(0)
+ await expect(p.getByText('公用设备不会保留草稿。',{exact:false})).toBeVisible()
+ expect(await p.evaluate(async()=>(await indexedDB.databases()).length)).toBe(0)
+ await click(p,'取消')
+ await expect(p.locator('.surface path')).toHaveCount(1)
+ await click(p,'我的');await p.context().setOffline(false)
+ await click(p,'重试同步');await click(p,'退出登录')
+ await login(p);await click(p,'开始练习')
+ await expect(p.locator('.surface path')).toHaveCount(0)
+})
+test('暂存失败不能切换，登录失效隐藏原稿且不展示上一账号',async({page:p})=>{
+ await p.addInitScript(()=>{
+  IDBObjectStore.prototype.put=()=>{throw new DOMException("模拟本机写入失败","QuotaExceededError")}
+ })
+ await login(p);await click(p,'开始练习')
+ await expect(p.locator('svg[aria-label=草稿纸]')).toBeVisible()
+ await p.context().setOffline(true);await write(p)
+ await expect(p.getByText('暂存失败，请保留此页')).toBeVisible()
+ await click(p,'我的')
+ await expect(button(p,'暂存本机并切换')).toHaveCount(0)
+ await click(p,'取消');await p.context().setOffline(false)
+ await expect(p.getByText('已保存')).toBeVisible()
+ await p.context().clearCookies()
+ await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+ await expect(button(p,'登录')).toBeVisible()
+ await expect(p.locator('.surface')).toHaveCount(0)
+ await expect(p.locator('input[type=email]')).toHaveValue('')
+})
+
+test('同一浏览器换账号后，挂起的旧标签恢复时不显示私人内容',async({page:p})=>{
+ await login(p);await click(p,'开始练习');await write(p)
+ await expect(p.getByText('已保存')).toBeVisible()
+ const old=await p.context().newCDPSession(p)
+ const other=await p.context().newPage()
+ await other.goto('/')
+ await expect(button(other,'继续练习')).toBeVisible()
+ await old.send('Page.setWebLifecycleState',{state:'frozen'})
+ await click(other,'我的');await click(other,'退出登录')
+ await expect(button(other,'登录')).toBeVisible()
+ await login(other)
+ await old.send('Page.setWebLifecycleState',{state:'active'})
+ await p.bringToFront()
+ await expect(p.locator('.surface')).toHaveCount(0)
+ await expect(button(p,'登录')).toBeVisible()
+ await expect(p.locator('input[type=email]')).toHaveValue('')
+ await other.close()
+})
+test('一份草稿撤权时只移除对应队列，另一题原样续传',async({page:p})=>{
+ await login(p);await click(p,'开始练习');await click(p,'连续书写')
+ await p.getByRole('article',{name:'第 2 题'}).getByText('在这里写').click()
+ await expect(p.locator('svg[aria-label="题面批注"]')).toBeVisible()
+ let denied=0,kept=0,reconnect=false
+ await p.route('**/api/study',async route=>{
+  const act=route.request().postDataJSON().action
+  if(act.type==='save'){
+   if(!reconnect)return route.abort()
+   if(act.draft.main.strokes.length){
+    denied++
+    await route.fulfill({status:403,json:{error:'原稿不可访问'}});return
+   }
+   kept++
+  }
+  await route.continue()
+ })
+ await p.context().setOffline(true)
+ await write(p,'草稿纸',240);await write(p,'题面批注',90)
+ await expect(p.getByText('草稿已暂存本机')).toBeVisible()
+ reconnect=true
+ await p.context().setOffline(false)
+ await expect(p.locator('.work')).toHaveCount(0)
+ await click(p,'课程')
+ await p.getByText('第 2 题',{exact:false}).click()
+ await expect(p.locator('svg[aria-label=题面] path')).toHaveCount(1)
+ expect(denied).toBe(1);expect(kept).toBe(1)
 })

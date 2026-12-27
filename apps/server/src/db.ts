@@ -39,6 +39,7 @@ export async function migrate(sql: DB) {
  space uuid unique not null default gen_random_uuid(), profile jsonb not null,exam_locked boolean not null default false);
  create table if not exists sessions(
  token text primary key,owner uuid references users on delete cascade,expires timestamptz not null);
+ alter table sessions add column if not exists public_device boolean not null default false;
  create table if not exists sheets(
  id uuid primary key,owner uuid not null references users on delete cascade,
  item_version text,round integer,position bigint generated always as identity,

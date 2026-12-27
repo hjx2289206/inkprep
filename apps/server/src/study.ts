@@ -74,13 +74,19 @@ export function view(s: State, time: number, id?: string): View {
     if (!x.attempt) return [];
     const review = inReview.get(x.attempt.item);
     if (review && review !== x.id) return [];
-    if (!("hints" in x.attempt)) return [x.attempt];
+    if (!("hints" in x.attempt))
+      return [{ ...x.attempt, revision: x.revision }];
     const { hints, feedback, ...a } = x.attempt;
-    return [a];
+    return [{ ...a, revision: x.revision }];
   });
   const pages = s.sheets
     .filter((x) => x.book)
-    .map((x) => ({ id: x.id, book: x.book!, title: x.title! }));
+    .map((x) => ({
+      id: x.id,
+      book: x.book!,
+      title: x.title!,
+      revision: x.revision,
+    }));
   const overview = {
     ...p,
     user,

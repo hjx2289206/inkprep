@@ -119,8 +119,8 @@ export type Overview = {
   goals: string[];
   last: string;
   items: Item[];
-  pages: { id: string; title: string; book: string }[];
-  history: Omit<Attempt, "hints" | "feedback">[];
+  pages: { id: string; title: string; book: string; revision: number }[];
+  history: (Omit<Attempt, "hints" | "feedback"> & { revision: number })[];
   due: Record<string, number>;
   flags: Record<string, string[]>;
   minutes: number;
@@ -185,6 +185,7 @@ export const credentials = z.object({
   email: z.email().max(254).toLowerCase(),
   password: z.string().min(8).max(128),
   register: z.boolean(),
+  publicDevice: z.boolean().default(false),
   zone: z.string().max(64),
 });
 
