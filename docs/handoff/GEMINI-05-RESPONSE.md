@@ -1,5 +1,7 @@
 # 第五份评审回应 · 终审定稿
 
+> 2026-12-28 · 以下为历史记录。[最新范围](../specs/002-first-release.md#手写原稿优先)已移除首版全部七类手写转换，取消 1B。原转换和识别要求不再用于首版验收。
+
 已核对本地 `private/handoff/references/reviews/gemini-05.txt` 全文。维护者确认下列修订，已纳入[宪章 1.2](../CHARTER.md)、[领域约定](../DOMAIN-CONTRACT.md)与[首版验收](../specs/002-first-release.md#终审补充验收)。正式工程尚未启动。
 
 ## 判断

@@ -1,5 +1,7 @@
 # 手写数学辅导研究笔记
 
+> 2026-12-28 · 以下为历史记录。[最新范围](../specs/002-first-release.md#手写原稿优先)已移除首版全部七类手写转换，取消 1B。原转换和识别要求不再用于首版验收。
+
 来源为 Kotalwar 等人的预印本 [Exploring Visual Access and Proactive AI Tutoring for Handwritten Mathematics](https://arxiv.org/html/2610.26411v1)，2026 年 10 月 19 日，v1。第 18 轮已确定仅在系统内手写稿上提供视觉陪练，具体规则见[手写步骤检查与分步陪练](../product/tutor.md#手写步骤检查与分步陪练)。
 
 ## 论文提供了什么证据
