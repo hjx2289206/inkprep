@@ -1,7 +1,7 @@
 import postgres from "postgres";
 import { resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
-import { Problem, question, samples } from "./content";
+import { catalog, Problem, question, samples } from "./content";
 import { apply, lessonAttempts, lookup, lastReview, studyDay, view, type State, type Outcome } from "./study";
 import type { Action, Sheet, View } from "@inkprep/contracts";
 export const hash = (input: string) => createHash("sha256").update(input).digest("hex");
@@ -29,6 +29,11 @@ export async function migrate(sql: DB) {
  create table if not exists users(
  id uuid primary key,email text unique not null,pass text not null,zone text not null,
  space uuid unique not null default gen_random_uuid(), profile jsonb not null,exam_locked boolean not null default false);
+ alter table users add column if not exists hide_samples boolean not null default false;
+ create table if not exists personal_chapters(
+ owner uuid not null references users on delete cascade,
+ course_id text not null,chapter_id text not null,revision integer not null,body jsonb not null,
+ primary key(owner,course_id,chapter_id,revision));
  create table if not exists sessions(
  token text primary key,owner uuid references users on delete cascade,expires timestamptz not null);
  alter table sessions add column if not exists public_device boolean not null default false;
@@ -56,12 +61,20 @@ export async function migrate(sql: DB) {
 export type Identity = { token: string; user: string };
 export async function load(tx: postgres.TransactionSql, identity: Identity, now: number, selected?: string) {
   const [row] =
-    await tx`select u.id as "user",email,zone,profile,exam_locked from users u join sessions se on se.owner=u.id
+    await tx`select u.id as "user",email,zone,profile,exam_locked,hide_samples from users u join sessions se on se.owner=u.id
  where se.token=${identity.token} and se.expires>now() and u.id=${identity.user} for update of u`;
   if (!row) throw new Problem("请重新登录", 401);
   const list =
     await tx`select case when id=${selected ?? null}::uuid then body else summary end as body from sheets where owner=${identity.user} order by position`;
+  const chapters = await tx`select body from personal_chapters where owner=${identity.user}
+    order by course_id,(body#>>'{chapter,number}')::integer,revision desc`;
   const s: State = {
+    catalog: chapters.length
+      ? catalog(
+          chapters.map((r) => r.body),
+          row.hide_samples,
+        )
+      : samples,
     user: row.user,
     email: row.email,
     zone: row.zone,

@@ -4,6 +4,7 @@
   "type": "module",
   "packageManager": "pnpm@10.33.0",
   "scripts": {
+    "chapter": "tsx apps/server/src/catalog/cli.ts",
     "db:start": "bash scripts/local-db.sh start",
     "db:stop": "bash scripts/local-db.sh stop",
     "start": "tsx apps/server/src/index.ts",

@@ -45,13 +45,12 @@ function validate(s: State, locked: boolean, p: Permission, engines: Engines) {
   const x = lookup(s, p.id),
     a = x.attempt;
   if (!a || question(s, a.item).private) deny();
-  if (locked || a?.parked || !s.profile.ai || (a?.mode === "review" && !a.finished)) deny();
+  if (locked || a.parked || !s.profile.ai || (a.mode === "review" && !a.finished)) deny();
   const engine = engines.tutor;
   if (!engine || engine.label !== p.provider) deny();
   if (p.purpose === "tutor") {
-    if (!a?.finished || p.content !== "question" || p.scope !== "once") deny();
-  } else if (!a || a.finished || question(s, a.item).kind !== "written" || p.content !== "confirmedText")
-    deny();
+    if (!a.finished || p.content !== "question" || p.scope !== "once") deny();
+  } else if (a.finished || question(s, a.item).kind !== "written" || p.content !== "confirmedText") deny();
   return { x, engine };
 }
 

@@ -18,7 +18,7 @@ const question = z
   .strictObject({
     id,
     section: id,
-    page: z.int().positive().optional(),
+    page: z.int().positive().max(2147483647).optional(),
     title: text,
     formula: text,
     kind: z.enum(["choice", "integer", "fraction", "written"]),
@@ -41,10 +41,10 @@ export const chapterSchema = z
     subject: named,
     source: named,
     course: named,
-    chapter: named.extend({ number: z.int().positive(), heading: text.optional() }),
-    revision: z.int().positive(),
+    chapter: named.extend({ number: z.int().positive().max(2147483647), heading: text.optional() }),
+    revision: z.int().positive().max(2147483647),
     verified: z.literal(true),
-    sections: z.array(named.extend({ lesson, page: z.int().positive().optional() })).min(1),
+    sections: z.array(named.extend({ lesson, page: z.int().positive().max(2147483647).optional() })).min(1),
     questions: z.array(question).min(1),
   })
   .superRefine(({ sections, questions }, ctx) => {
