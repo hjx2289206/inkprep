@@ -4,32 +4,36 @@ import Library from "./Library.vue";
 import { BookOpen, PenLine, Sparkles, X } from "lucide-vue-next";
 import Today from "./Today.vue";
 import Records from "./Records.vue";
-import { useLearning, sections } from "./learning";
-const { s, o, courses, chapters, lessons, done, active, focus } = useLearning();
+import { useLearning, sections, versionLabel } from "./learning";
+const { s, o, courses, lessons, done, active, focus } = useLearning();
 const goal = ref("");
 const picker = ref<HTMLDialogElement>();
 const chosen = ref("");
+const archive = ref(false);
 const volumes = computed(() =>
-  courses.value.map((course) => ({
-    course,
-    parts: chapters(course).map((chapter) => {
-      const entries = lessons(course, chapter);
-      const topics = sections(entries).map((q) => {
-        const set = entries.filter((t) => t.topic === q.topic);
-        return {
-          q,
-          count: set.length,
-          finished: set.filter((t) => done(t.id)).length,
-          review: set.find((t) => active(t.id)),
-          current: set.some((t) => t.id === o.value.reading),
-        };
+  courses.value
+    .map(([id, course]) => {
+      const entries = o.value.items.filter((q) => q.courseId === id && q.archived === archive.value);
+      const parts = [...new Set(entries.map((q) => q.chapterId))].map((chapterId) => {
+        const entries = lessons(chapterId);
+        const topics = sections(entries).map((q) => {
+          const set = entries.filter((t) => t.sectionId === q.sectionId);
+          return {
+            q,
+            count: set.length,
+            finished: set.filter((t) => done(t.id)).length,
+            review: set.find((t) => active(t.id)),
+            current: set.some((t) => t.id === o.value.reading),
+          };
+        });
+        return { chapter: entries[0], entries, topics };
       });
-      return { chapter, entries, topics };
-    }),
-  })),
+      return { id, course, parts };
+    })
+    .filter((volume) => volume.parts.length),
 );
-function select(course: string) {
-  chosen.value = course;
+function select(chapterId: string) {
+  chosen.value = chapterId;
   picker.value?.showModal();
 }
 </script>
@@ -42,13 +46,16 @@ function select(course: string) {
         <button class="plain" @click="s.go('资料库')">资料库与笔记</button>
         <button class="plain" @click="s.go('我的')">学习目标</button>
       </div>
-      <section class="volume" v-for="{ course, parts } in volumes" :key="course" :aria-label="course">
+      <button v-if="o.items.some((q) => q.archived)" class="plain" @click="archive = !archive">
+        {{ archive ? "返回当前课程" : "旧版与样课" }}
+      </button>
+      <section class="volume" v-for="{ id, course, parts } in volumes" :key="id" :aria-label="course">
         <div class="row">
           <span class="subject">{{ course }}</span>
         </div>
-        <div v-for="({ chapter, entries, topics }, i) in parts" :key="chapter">
+        <div v-for="{ chapter, entries, topics } in parts" :key="chapter.chapterId">
           <div class="row">
-            <h2>第 {{ i + 1 }} 章　{{ chapter === "函数极限" ? "函数与极限" : chapter }}</h2>
+            <h2>第 {{ chapter.chapterNumber }} 章　{{ chapter.heading }}{{ versionLabel(chapter) }}</h2>
             <small class="right">
               {{ entries.filter((q) => done(q.id)).length }} / {{ entries.length }} 题
             </small>
@@ -56,16 +63,16 @@ function select(course: string) {
           <progress
             :value="entries.filter((q) => done(q.id)).length"
             :max="entries.length"
-            :aria-label="chapter + '进度'"
+            :aria-label="chapter.chapter + '进度'"
           />
           <div
             class="topic"
             v-for="({ q, count, finished, review, current }, n) in topics"
-            :key="q.topic"
+            :key="q.sectionId"
             :class="{ current }"
           >
             <button class="plain entry" @click="review ? s.open(review.id, 'review') : s.readLesson(q.id)">
-              <em>{{ i + 1 }}.{{ n + 1 }}</em>
+              <em>{{ chapter.chapterNumber }}.{{ n + 1 }}</em>
               <span>{{ q.topic }}</span>
             </button>
             <button class="plain" v-if="review" @click="s.open(review.id, 'review')">继续复测</button>
@@ -81,12 +88,14 @@ function select(course: string) {
               </button>
             </template>
           </div>
+          <div class="row">
+            <button class="plain right" @click="select(chapter.chapterId)">按题号练习</button>
+          </div>
         </div>
-        <div class="row"><button class="plain right" @click="select(course)">按题号练习</button></div>
       </section>
       <dialog ref="picker" class="picker">
         <div class="row">
-          <h2>{{ chosen }}</h2>
+          <h2>{{ lessons(chosen)[0]?.heading }}</h2>
           <button class="plain right" aria-label="关闭选题" @click="picker?.close()"><X /></button>
         </div>
         <div class="numbers">

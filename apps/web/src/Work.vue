@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { courseLabel, versionLabel } from "./learning";
 import Notebook from "./Notebook.vue";
 import { ref, computed, shallowRef, watch } from "vue";
 import {
@@ -71,9 +72,7 @@ const unfinished = computed(() =>
   o.value.history.find((r) => r.item === q.value?.id && !r.finished && !r.parked && r.id !== a.value?.id),
 );
 const review = computed(() => a.value?.mode === "review" && !a.value.finished);
-const list = computed(() =>
-  o.value.items.filter((i) => i.course === q.value?.course && i.chapter === q.value?.chapter),
-);
+const list = computed(() => o.value.items.filter((i) => i.chapterId === q.value?.chapterId));
 const idx = computed(() => list.value.findIndex((i) => i.id === q.value?.id));
 const flags = computed(() => o.value.flags[q.value?.id || ""] || []);
 const diagnose = ref(false),
@@ -126,8 +125,8 @@ async function resume() {
     <div class="crumb row">
       <button class="plain" aria-label="返回" @click="s.back"><ArrowLeft /></button>
       <span v-if="q">
-        <span class="courseName">{{ q.course }}　/　</span>
-        {{ q.chapter }}　/　{{ review ? "独立复测" : "专题练习" }}
+        <span class="courseName">{{ courseLabel(q) }}　/　</span>
+        {{ q.chapter }}{{ versionLabel(q) }}　/　{{ review ? "独立复测" : "专题练习" }}
       </span>
       <span v-else>{{ x.book }}　/　{{ x.title }}</span>
       <small class="right row">
@@ -347,7 +346,7 @@ async function resume() {
           >
             看知识讲解与例题
           </button>
-          <template v-if="a.finished && o.ai && o.provider && panel">
+          <template v-if="a.finished && !q.private && o.ai && o.provider && panel">
             <h3>AI 导师</h3>
             <p>{{ reply }}</p>
             <textarea maxlength="160" v-model="ask" placeholder="继续问这一步…" />

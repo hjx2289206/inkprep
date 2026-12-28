@@ -22,10 +22,17 @@ export function support(a: RecordItem) {
   return "";
 }
 
+export function courseLabel(q: Item) {
+  return q.private ? [q.course, q.subject, q.source].join(" · ") : q.course;
+}
+export function versionLabel(q: Item) {
+  return q.private && (q.archived || q.revision > 1) ? " · 第 " + q.revision + " 版" : "";
+}
 export function sections(chapter: Item[]) {
   const seen = new Set<string>();
-  const topics = chapter.filter((q) => !seen.has(q.topic) && seen.add(q.topic));
-  return topics.sort((a, b) => Number(a.topic === "章末综合") - Number(b.topic === "章末综合"));
+  return chapter
+    .filter((q) => !seen.has(q.sectionId) && seen.add(q.sectionId))
+    .sort((a, b) => a.sectionNumber - b.sectionNumber);
 }
 
 export function useLearning() {
@@ -37,24 +44,31 @@ export function useLearning() {
   const todayDone = (id: string) => o.value.todayDone.includes(id);
   const active = (id: string) => records(id).some((a) => a.mode === "review" && !a.finished);
   const underway = (id: string) => records(id).some((a) => !a.finished && !a.parked);
-  const courses = computed(() => [...new Set(o.value.items.map((i) => i.course))]);
-  const lessons = (course: string, chapter?: string) =>
-    o.value.items.filter((x) => x.course === course && (!chapter || chapter === x.chapter));
-  const chapters = (course: string) => [...new Set(lessons(course).map((x) => x.chapter))];
+  const current = computed(() => o.value.items.filter((q) => !q.archived));
+  const courses = computed(() => [...new Map(o.value.items.map((q) => [q.courseId, courseLabel(q)]))]);
+  const lessons = (chapterId: string) => o.value.items.filter((q) => q.chapterId === chapterId);
   function index(id: string) {
-    const q = item(id);
-    return lessons(q.course, q.chapter).findIndex((x) => x.id === id) + 1;
+    return lessons(item(id).chapterId).findIndex((x) => x.id === id) + 1;
   }
-  const label = (id: string) => item(id).chapter + " · 第 " + index(id) + " 题";
+  function label(id: string) {
+    const q = item(id);
+    const prefix = q.private ? courseLabel(q) + " · 第 " + q.chapterNumber + " 章 · " : "";
+    return prefix + q.chapter + versionLabel(q) + " · 第 " + index(id) + " 题";
+  }
   const minutes = (id: string) => (item(id).kind === "written" ? 10 : 5);
   const due = computed(() => Object.keys(o.value.due).sort((a, b) => o.value.due[a] - o.value.due[b]));
   const ready = computed(() => due.value.filter((id) => active(id) || o.value.due[id] <= o.value.now));
   const focus = computed(() => {
     const last = o.value.last;
-    if (underway(last)) return last;
+    if (active(last) || (!item(last).archived && underway(last))) return last;
     const planned = o.value.plan.find((id) => !todayDone(id) && !active(id));
-    const inCourse = lessons(item(last).course).find((q) => !done(q.id));
-    return planned ?? inCourse?.id ?? o.value.items.find((q) => !done(q.id))?.id ?? last;
+    const inCourse = current.value.find((q) => q.courseId === item(last).courseId && !done(q.id));
+    return (
+      planned ??
+      inCourse?.id ??
+      current.value.find((q) => !done(q.id))?.id ??
+      (item(last).archived ? current.value[0].id : last)
+    );
   });
   const fmt = (t: number) =>
     new Date(t).toLocaleString("zh-CN", {
@@ -84,7 +98,7 @@ export function useLearning() {
     active,
     underway,
     courses,
-    chapters,
+    current,
     lessons,
     index,
     label,

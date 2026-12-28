@@ -12,9 +12,25 @@ import {
   BookMarked,
   X,
 } from "lucide-vue-next";
-import { useLearning } from "./learning";
-const { s, o, item, underway, todayDone, active, done, focus, due, ready, label, index, minutes, fmt, tags } =
-  useLearning();
+import { useLearning, courseLabel, versionLabel } from "./learning";
+const {
+  s,
+  o,
+  item,
+  current,
+  underway,
+  todayDone,
+  active,
+  done,
+  focus,
+  due,
+  ready,
+  label,
+  index,
+  minutes,
+  fmt,
+  tags,
+} = useLearning();
 const picker = ref(false),
   custom = ref(false),
   available = ref(30);
@@ -23,7 +39,8 @@ const completed = computed(() => o.value.plan.filter(todayDone).length);
 const remaining = computed(() =>
   o.value.plan.filter((id) => !todayDone(id)).reduce((sum, id) => sum + minutes(id), 0),
 );
-const target = computed(() => (opensReview(focus.value) ? focus.value : (o.value.reading ?? focus.value)));
+const reading = computed(() => current.value.find((q) => q.id === o.value.reading));
+const target = computed(() => (opensReview(focus.value) ? focus.value : (reading.value?.id ?? focus.value)));
 const studyFirst = computed(
   () =>
     item(target.value).topic &&
@@ -34,6 +51,7 @@ const studyFirst = computed(
 const review = computed(() => ready.value[0]);
 const suggestion = computed(() => {
   const eligible = (id: string) =>
+    !item(id).archived &&
     !o.value.plan.includes(id) &&
     !o.value.dismissed?.includes(id) &&
     !todayDone(id) &&
@@ -44,7 +62,7 @@ const suggestion = computed(() => {
   )?.stepSummary?.practice;
   if (practice && !done(practice))
     return { id: practice, reason: "换一个系数，看看上次的变形能否独立完成。" };
-  const marked = o.value.items.find(
+  const marked = current.value.find(
     (q) => eligible(q.id) && tags(q.id).some((t) => ["不熟", "蒙对了"].includes(t)),
   );
   if (marked) return { id: marked.id, reason: "你标记过这道题，可以再试一次。" };
@@ -113,15 +131,15 @@ function start(id: string) {
       <img class="campus" src="./assets/campus.jpg" alt="" fetchpriority="high" />
       <div class="row">
         <BookOpen />
-        {{ item(target).course }} ·
+        {{ courseLabel(item(target)) }} ·
         {{ opensReview(target) ? "独立复测" : studyFirst ? "知识讲解与例题" : "专题练习" }}
       </div>
-      <h2>{{ item(target).chapter === "函数极限" ? "函数与极限" : item(target).chapter }}</h2>
+      <h2>{{ item(target).heading + versionLabel(item(target)) }}</h2>
       <p v-if="studyFirst">{{ item(target).topic }}</p>
       <p v-else>第 {{ index(target) }} 题　·　约 {{ minutes(target) }} 分钟</p>
       <div class="row">
         <button v-if="studyFirst" class="primary" @click="s.readLesson(target)">
-          {{ o.reading ? "继续学习" : "开始学习" }}
+          {{ reading ? "继续学习" : "开始学习" }}
           <ArrowRight />
         </button>
         <button :class="{ primary: !studyFirst }" @click="start(target)">
@@ -186,7 +204,12 @@ function start(id: string) {
         </button>
       </div>
       <template v-if="picker">
-        <button v-for="q in o.items" :key="q.id" class="line" @click="plan(q.id, !o.plan.includes(q.id))">
+        <button
+          v-for="q in o.items.filter((q) => !q.archived || o.plan.includes(q.id))"
+          :key="q.id"
+          class="line"
+          @click="plan(q.id, !o.plan.includes(q.id))"
+        >
           {{ label(q.id) }}
           <small>{{ minutes(q.id) }} 分钟</small>
           <span class="right">{{ o.plan.includes(q.id) ? "移出" : "加入今日" }}</span>

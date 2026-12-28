@@ -26,16 +26,16 @@ import MathText from "./MathText.vue";
 import Ink from "./Ink.vue";
 import { math } from "./math";
 import { pagePaper, type Piece } from "./bookPages";
-import { sections } from "./learning";
+import { sections, courseLabel, versionLabel } from "./learning";
 
 const s = useStudy();
 const { item, lesson: book, margin: marginId } = s.reading!;
 const q = s.overview!.items.find((t) => t.id === item)!;
-const chapter = s.overview!.items.filter((t) => t.course === q.course && t.chapter === q.chapter);
+const chapter = s.overview!.items.filter((t) => t.chapterId === q.chapterId);
 const topics = sections(chapter);
-const exercises = chapter.filter((t) => t.topic === q.topic);
-const index = topics.findIndex((t) => t.topic === q.topic);
-const title = q.chapter === "函数极限" ? "函数与极限" : q.chapter;
+const exercises = chapter.filter((t) => t.sectionId === q.sectionId);
+const index = topics.findIndex((t) => t.sectionId === q.sectionId);
+const title = q.heading + versionLabel(q);
 const {
   acting,
   draft,
@@ -178,7 +178,7 @@ onUnmounted(() => resize.disconnect());
         "
       >
         <List />
-        <span>{{ q.course }}</span>
+        <span>{{ courseLabel(q) }}</span>
       </button>
       <div class="zoom row">
         <button
@@ -238,7 +238,7 @@ onUnmounted(() => resize.disconnect());
     </div>
     <div v-if="menu || options" class="shade" @click="menu = options = false" />
     <div v-if="menu" class="fly directory">
-      <small>第一章</small>
+      <small>第 {{ q.chapterNumber }} 章</small>
       <h2>{{ title }}</h2>
       <button
         v-for="(t, n) in topics"
@@ -250,7 +250,7 @@ onUnmounted(() => resize.disconnect());
           n === index ? scroll?.scrollTo(0, 0) : leave(t);
         "
       >
-        <em>1.{{ n + 1 }}</em>
+        <em>{{ q.chapterNumber }}.{{ n + 1 }}</em>
         {{ t.topic }}
         <ChevronRight class="right" />
       </button>
@@ -291,8 +291,8 @@ onUnmounted(() => resize.disconnect());
         <section v-if="!practice" class="frame" :style="frame">
           <div class="leaf">
             <div class="running">
-              <span>第一章　{{ title }}</span>
-              <span>{{ q.course }}</span>
+              <span>第 {{ q.chapterNumber }} 章　{{ title }}</span>
+              <span>{{ courseLabel(q) }}</span>
             </div>
             <Ink
               class="sheet-ink"
@@ -306,7 +306,7 @@ onUnmounted(() => resize.disconnect());
                 class="lesson"
                 :class="{ illustrated: book.figure, compact: margin.draft.print === 'compact' }"
               >
-                <div class="chapter">1.{{ index + 1 }}　{{ q.topic }}</div>
+                <div class="chapter">{{ q.chapterNumber }}.{{ index + 1 }}　{{ q.topic }}</div>
                 <h2>{{ book.title }}</h2>
                 <MathText :text="book.idea" />
                 <figure v-if="book.figure === 'limit'">
@@ -388,14 +388,14 @@ onUnmounted(() => resize.disconnect());
                 </div>
               </div>
             </Ink>
-            <div class="folio">1.{{ index + 1 }}　 /　01</div>
+            <div class="folio">{{ q.chapterNumber }}.{{ index + 1 }}　 /　01</div>
           </div>
         </section>
         <template v-else>
           <section class="frame practice" v-for="(parts, n) in pages" :key="n" :style="frame">
             <div class="leaf">
               <div class="running practicing">
-                <span>1.{{ index + 1 }}　{{ q.topic }}</span>
+                <span>{{ q.chapterNumber }}.{{ index + 1 }}　{{ q.topic }}</span>
                 <span>{{ q.topic === "章末综合" ? "章末练习" : "课后练习" }}</span>
               </div>
               <div

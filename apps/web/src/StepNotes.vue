@@ -63,7 +63,7 @@ async function check(detail: boolean) {
     </template>
     <ModelAction
       :hidden="!diagnosing"
-      v-if="!a.finished"
+      v-if="!a.finished && !s.item?.private"
       purpose="diagnose"
       label="确认并请 AI 核对"
       :text="text"

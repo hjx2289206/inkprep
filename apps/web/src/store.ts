@@ -162,7 +162,7 @@ export const useStudy = defineStore("study", () => {
   function display(v: View, select = false) {
     if (v.overview.user !== user.value) return;
     overview.value = v.overview;
-    if (reading.value && (select || topicAttempts(reading.value.item).some((a) => a.mode === "review"))) {
+    if (reading.value && (select || sectionAttempts(reading.value.item).some((a) => a.mode === "review"))) {
       reading.value = undefined;
     }
     const a = sheet.value?.attempt;
@@ -385,15 +385,15 @@ export const useStudy = defineStore("study", () => {
   async function open(id: string, mode: "practice" | "again" | "review" = "practice") {
     return run({ type: "open", item: id, mode: mode === "practice" ? "current" : mode }, true);
   }
-  function topicAttempts(id: string) {
+  function sectionAttempts(id: string) {
     const o = overview.value!;
-    const topic = o.items.find((q) => q.id === id)?.topic;
+    const section = o.items.find((q) => q.id === id)?.sectionId;
     return o.history.filter(
-      (a) => !a.finished && !a.parked && o.items.some((q) => q.id === a.item && q.topic === topic),
+      (a) => !a.finished && !a.parked && o.items.some((q) => q.id === a.item && q.sectionId === section),
     );
   }
   async function readLesson(id: string, practice = false) {
-    const attempts = topicAttempts(id);
+    const attempts = sectionAttempts(id);
     if (attempts.some((a) => a.mode === "review")) {
       notice.value = "这部分正在复测，交卷后再看讲解。";
       return;

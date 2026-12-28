@@ -6,7 +6,7 @@ const { s, o, courses, item, fmt, label, ready, active, due, tags } = useLearnin
 const course = ref("全部"),
   filter = ref("全部");
 const rows = computed(() =>
-  o.value.history.filter((a) => course.value === "全部" || item(a.item).course === course.value).reverse(),
+  o.value.history.filter((a) => course.value === "全部" || item(a.item).courseId === course.value).reverse(),
 );
 const graded = computed(() =>
   rows.value.filter((a) => a.finished && a.round === 1 && typeof a.correct === "boolean"),
@@ -67,7 +67,8 @@ const wrong = computed(() =>
       <div class="row">
         <h3>学习概览</h3>
         <select class="right" v-model="course" aria-label="选择课程">
-          <option v-for="c in ['全部', ...courses]" :key="c">{{ c }}</option>
+          <option value="全部">全部</option>
+          <option v-for="[id, name] in courses" :key="id" :value="id">{{ name }}</option>
         </select>
       </div>
       <div class="metrics">
