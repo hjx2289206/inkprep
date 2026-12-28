@@ -15,3 +15,6 @@ uploads/
 private/
 *.pem
 *.key
+
+# 根目录临时放置的参考书与试卷
+/*.[pP][dD][fF]
