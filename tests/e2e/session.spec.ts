@@ -1,7 +1,8 @@
 import { test, expect, login, newDevice, button, click, write } from "./study";
 import { randomUUID } from "node:crypto";
 
-test("游客切课保留，刷新后清空", async ({ page: p }) => {
+test("局域网 HTTP 环境下游客能书写，切课保留，刷新后清空", async ({ page: p }) => {
+  await p.addInitScript(() => Object.defineProperty(crypto, "randomUUID", { value: undefined }));
   await p.goto("/");
   await click(p, "体验样课");
   await click(p, "开始练习");

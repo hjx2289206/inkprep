@@ -2,7 +2,7 @@
 import { ref } from "vue";
 import { Plus } from "lucide-vue-next";
 import type { Action } from "@inkprep/contracts";
-import { useStudy } from "./store";
+import { uid, useStudy } from "./store";
 
 const props = defineProps<{
   book?: string;
@@ -11,7 +11,7 @@ const props = defineProps<{
 const s = useStudy();
 const name = ref(props.book ?? (props.area ? "数学摘录" : ""));
 const title = ref(props.area ? (s.item?.chapter ?? "") + "演算" : "");
-const list = crypto.randomUUID();
+const list = uid();
 
 async function create() {
   if (!name.value || !title.value) return;

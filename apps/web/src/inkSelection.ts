@@ -1,3 +1,4 @@
+import { uid } from "./store";
 import { computed, ref, type ComputedRef } from "vue";
 import type { Paper, Point, Stroke } from "@inkprep/contracts";
 import { bounds, copyPaper } from "./inkGeometry";
@@ -53,7 +54,7 @@ export function useInkSelection(shown: ComputedRef<Paper>, ratio: ComputedRef<nu
     if (!infinite && dy > p.height - box.bottom) {
       dy = box.top > p.height - box.bottom ? -Math.min(box.top, dy) : p.height - box.bottom;
     }
-    const copies = selected.value.map((line) => ({ ...shift(line, [0, dy]), id: crypto.randomUUID() }));
+    const copies = selected.value.map((line) => ({ ...shift(line, [0, dy]), id: uid() }));
     p.strokes.push(...copies);
     p.selection = copies.map((line) => line.id);
     return p;

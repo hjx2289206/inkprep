@@ -6,7 +6,16 @@ import { captureDraft } from "./inkGeometry";
 export function clone<T>(x: T): T {
   return JSON.parse(JSON.stringify(x));
 }
-export const uid = () => crypto.randomUUID();
+export function uid() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  // 局域网 HTTP 页面没有 randomUUID，仍使用浏览器提供的随机数生成 UUID v4。
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0"))
+    .join("")
+    .replace(/^(........)(....)(....)(....)/, "$1-$2-$3-$4-");
+}
 const connectionLost = "暂时无法连接，联网后再试";
 const awaitingResult = "暂时没收到交卷结果，请查询后再继续";
 type ApiError = Error & { status?: number; changed?: boolean };
