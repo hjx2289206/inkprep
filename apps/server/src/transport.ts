@@ -10,7 +10,7 @@ export function go(key: string): Provider {
     name: "OpenCode Go",
     model: "deepseek-v4.1-flash",
     endpoint: "https://opencode.ai/inference/go/openai/v1/chat/completions",
-    key,
+    key: key.trim(),
   };
 }
 export async function ask(
@@ -18,7 +18,9 @@ export async function ask(
   instruction: string,
   content: string,
   signal = AbortSignal.timeout(30000),
+  session: string = randomUUID(),
 ) {
+  const openCode = provider.name === "OpenCode Go";
   const messages = [
     { role: "system", content: instruction },
     { role: "user", content },
@@ -31,12 +33,13 @@ export async function ask(
     redirect: "error",
     headers: {
       "content-type": "application/json",
-      "x-opencode-session": randomUUID(),
+      ...(openCode ? { "user-agent": "InkPrep/0.1.0", "x-opencode-session": session } : {}),
       ...(provider.key ? { authorization: "Bearer " + provider.key } : {}),
     },
     body: JSON.stringify({
       model: provider.model,
       messages,
+      ...(openCode ? { thinking: { type: "disabled" }, temperature: 0.2 } : {}),
       max_tokens: 500,
       stream: false,
     }),

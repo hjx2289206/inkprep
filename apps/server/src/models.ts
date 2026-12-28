@@ -15,7 +15,7 @@ import { ask, go } from "./transport";
 type Quota = { batch: string; limit: number; label: string };
 export type Engines = {
   tutor?: Quota & {
-    run: (instruction: string, question: string, signal: AbortSignal) => Promise<string>;
+    run: (instruction: string, question: string, signal: AbortSignal, page: string) => Promise<string>;
   };
   ink?: Quota & {
     run: (strokes: Stroke[], kind: "text" | "latex", signal: AbortSignal) => Promise<string>;
@@ -41,7 +41,7 @@ export function configured(): Engines {
       batch: e.INKPREP_BATCH,
       limit,
       label: provider.name + " · " + provider.model,
-      run: async (i, q, signal) => (await ask(provider, i, q, signal)).text,
+      run: async (i, q, signal, page) => (await ask(provider, i, q, signal, page)).text,
     },
   };
 }
@@ -82,7 +82,7 @@ function payload(s: State, locked: boolean, p: Permission, input: ModelRequest, 
     const prompt = "仅解释本次已提交的数学题，不解答其他题。题目 " + q.formula + "。参考解法 " + q.solution;
     return {
       engine,
-      send: (signal: AbortSignal) => engines.tutor!.run(prompt, input.question, signal),
+      send: (signal: AbortSignal) => engines.tutor!.run(prompt, input.question, signal, p.page),
     };
   }
   const area = input.purpose === "diagnose" ? "main" : input.area;
@@ -104,7 +104,7 @@ function payload(s: State, locked: boolean, p: Permission, input: ModelRequest, 
       " 的一个推导步骤。只输出一个标签：OK（该步正确）、ERROR（该步有误）、UNKNOWN（条件不足）。不推断未写步骤。";
     return {
       engine,
-      send: (signal: AbortSignal) => engines.tutor!.run(prompt, input.transcript, signal),
+      send: (signal: AbortSignal) => engines.tutor!.run(prompt, input.transcript, signal, p.page),
     };
   }
   return {
