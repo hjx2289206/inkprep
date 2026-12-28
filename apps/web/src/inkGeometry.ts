@@ -51,3 +51,17 @@ export function bounds(lines: Stroke[], objects: Paper["objects"] = [], sizes: H
 export function clamp(n: number, max: number) {
   return Math.max(0, Math.min(max, n));
 }
+
+export function hasInk(d: Draft) {
+  return d.annotation.strokes.length > 0 || d.main.strokes.length > 0;
+}
+
+export function clearQuestion(d: Draft) {
+  if (!confirm("清除本题题面和演算区的所有手写批注？")) return [];
+  return (["annotation", "main"] as const)
+    .filter((area) => d[area].strokes.length)
+    .map((area) => ({
+      area,
+      paper: { ...d[area], generation: d[area].generation + 1, strokes: [], selection: [] },
+    }));
+}

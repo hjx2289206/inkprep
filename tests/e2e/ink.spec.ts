@@ -244,7 +244,7 @@ test("异端清空会结束旧撤销链，正在写的一笔仍按原版本另�
   await write(p);
   await p.getByPlaceholder("填写整数或分数").fill("1/2");
   await click(p, "提交本题");
-  await expect(p.getByText("交卷原稿")).toBeVisible();
+  await expect(p.getByRole("heading", { name: "答对了" })).toBeVisible();
   await expect(button(p, "撤销")).toBeDisabled();
   await other.close();
 });

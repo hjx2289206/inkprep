@@ -6,7 +6,6 @@ import ModelAction from "./ModelAction.vue";
 
 const props = defineProps<{
   source: string[];
-  original: boolean;
   diagnosing: boolean;
 }>();
 const emit = defineEmits<{ close: [] }>();
@@ -15,14 +14,13 @@ const sheet = computed(() => s.sheet!);
 const a = computed(() => sheet.value.attempt!);
 const text = ref("");
 const selected = computed(() => {
-  const draft = props.original ? sheet.value.snapshot! : sheet.value.draft;
+  const draft = sheet.value.draft;
   return draft.main.strokes.filter((l) => props.source.includes(l.id));
 });
 const form = ref<HTMLElement>();
 watch(
-  () => [props.original, props.source.join(",")] as const,
-  ([orig, source], [prevOrig, prevSource]) => {
-    if (orig === prevOrig && source === prevSource) return;
+  () => props.source.join(","),
+  () => {
     text.value = "";
     emit("close");
   },
@@ -46,7 +44,6 @@ async function check(detail: boolean) {
     help: a.value.help,
     detail,
     confirmed: true,
-    original: props.original,
     source: props.source,
     transcript: text.value,
   });
@@ -56,13 +53,11 @@ async function check(detail: boolean) {
 <template>
   <div ref="form" :class="{ note: diagnosing }">
     <template v-if="diagnosing">
-      <h3>{{ original ? "复核交卷原稿" : "核对这一步" }}</h3>
+      <h3>核对这一步</h3>
       <InkPreview :lines="selected" />
       <p>输入想核对的这一步。</p>
       <textarea v-model="text" maxlength="300" placeholder="输入推导步骤" />
-      <small>
-        {{ a.finished ? "只核对这一步，交卷原稿会保留。" : "想自己再试试，可以先只看正误。" }}
-      </small>
+      <small v-if="!a.finished">想自己再试试，可以先只看正误。</small>
       <button :disabled="!text.trim() || s.offline" @click="check(false)">确认并核对正误</button>
       <button :disabled="!text.trim() || s.offline" @click="check(true)">确认并查看纠错</button>
     </template>

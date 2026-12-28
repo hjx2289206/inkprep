@@ -19,6 +19,7 @@ import Ink from "./Ink.vue";
 import QuestionFace from "./QuestionFace.vue";
 import MathText from "./MathText.vue";
 import ModelAction from "./ModelAction.vue";
+import { clearQuestion, hasInk } from "./inkGeometry";
 import { useStudy } from "./store";
 import type { Paper } from "@inkprep/contracts";
 const s = useStudy(),
@@ -31,19 +32,20 @@ watch(continuous, (value) => localStorage.setItem("continuous", String(value)));
 const panel = ref(false),
   layer = ref<"main" | "scratch">("main"),
   annotate = ref(false);
-const copy = ref(-1),
-  frozen = ref(false);
-const inspection = ref<string[]>([]);
-watch(frozen, () => (inspection.value = []));
-const draft = computed(() => {
-  if (!frozen.value) return copy.value >= 0 ? x.value.copies[copy.value] : x.value.draft;
-  const submitted = x.value.snapshot!;
-  return { ...submitted, main: { ...submitted.main, selection: inspection.value } };
-});
+const copy = ref(-1);
+const cleared = ref(0);
+const draft = computed(() => (copy.value >= 0 ? x.value.copies[copy.value] : x.value.draft));
 const edition = computed(() =>
-  [s.editions[x.value.id] ?? 0, !!a.value?.finished, copy.value, frozen.value].join("/"),
+  [s.editions[x.value.id] ?? 0, !!a.value?.finished, copy.value, cleared.value].join("/"),
 );
-const readonly = computed(() => frozen.value || copy.value >= 0 || a.value?.parked);
+const readonly = computed(() => copy.value >= 0 || a.value?.parked);
+function clearInk() {
+  const edits = clearQuestion(draft.value);
+  if (!edits.length) return;
+  for (const { area, paper } of edits) draft.value[area] = paper;
+  cleared.value++;
+  s.changed();
+}
 const excerpts = computed(() => o.value.pages.filter((p) => p.source?.attempt === x.value.id));
 const previous = computed(() =>
   o.value.history.findLast(
@@ -78,10 +80,6 @@ const result = computed(() =>
         : "再想一想",
 );
 function update(area: "main" | "scratch" | "annotation", paper: Paper) {
-  if (frozen.value) {
-    inspection.value = paper.selection;
-    return;
-  }
   x.value.draft[area] = paper;
   s.changed();
 }
@@ -93,10 +91,9 @@ async function submit(skip = false) {
   const v = await s.run({ type: "submit", ...coordinates(), draft: x.value.draft, skip });
   if (v?.sheet?.attempt?.finished) panel.value = true;
 }
-watch([frozen, copy, layer], () => (diagnose.value = false));
-async function viewDraft(kind: "main" | "frozen" | "copy", index = -1) {
+watch([copy, layer], () => (diagnose.value = false));
+async function viewDraft(index = -1) {
   if (a.value?.finished && !(await s.reveal())) return;
-  frozen.value = kind === "frozen";
   copy.value = index;
 }
 async function explain() {
@@ -138,12 +135,9 @@ async function resume() {
         <Maximize v-else />
       </button>
     </div>
-    <div class="copies row wrap" v-if="x.copies.length || x.snapshot">
-      <button :class="{ selected: !readonly }" @click="viewDraft('main')">
-        {{ x.snapshot ? "订正稿" : "当前稿" }}
-      </button>
-      <button v-if="x.snapshot" :class="{ selected: frozen }" @click="viewDraft('frozen')">交卷原稿</button>
-      <button v-for="(_, i) in x.copies" :class="{ selected: copy === i }" @click="viewDraft('copy', i)">
+    <div class="copies row wrap" v-if="x.copies.length">
+      <button :class="{ selected: copy < 0 }" @click="viewDraft()">当前稿</button>
+      <button v-for="(_, i) in x.copies" :class="{ selected: copy === i }" @click="viewDraft(i)">
         冲突副本 {{ i + 1 }}
       </button>
     </div>
@@ -254,6 +248,9 @@ async function resume() {
             </button>
           </div>
           <div v-if="!readonly" class="row wrap minor">
+            <button v-if="hasInk(draft)" class="plain" :disabled="s.busy" @click="clearInk">
+              清除本题批注
+            </button>
             <button
               v-if="!a.finished && !review"
               class="plain"
@@ -324,7 +321,6 @@ async function resume() {
             v-if="q.kind === 'written' && copy < 0 && !a.parked"
             :diagnosing="diagnose"
             :source="draft.main.selection"
-            :original="frozen"
             @close="diagnose = false"
           />
           <Hints @close="panel = false" />

@@ -415,6 +415,8 @@ export function apply(
     a.skipped = act.skip;
     x.draft = act.draft;
     x.snapshot = structuredClone(x.draft);
+    // 交卷后直接回到书写状态，不让上一次圈选遮住原来的笔色。
+    for (const area of [x.draft.main, x.draft.annotation, x.draft.scratch]) area.selection = [];
     x.revision++;
     if (act.skip || a.assisted || a.correct === false || a.seenBeforeSubmission)
       schedule(a.item);

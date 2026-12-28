@@ -21,8 +21,7 @@ test("直接交手写原稿，回看保留形状和墨色，全程不请求模�
   await click(p, "取消核对");
   await click(p, "提交本题");
   await expect(p.getByRole("heading", { name: "已交卷" })).toBeVisible();
-  await click(p, "交卷原稿");
-  await expect(p.getByText("圈选原稿上的步骤进行复核")).toBeVisible();
+  await expect(button(p, "交卷原稿")).toHaveCount(0);
   await expect(line).toHaveCount(1);
   expect(await line.evaluate((el) => ["d", "stroke", "stroke-width"].map((k) => el.getAttribute(k)))).toEqual(
     original,

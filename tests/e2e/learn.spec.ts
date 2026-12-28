@@ -37,7 +37,7 @@ test("平板练习，手机回看和隔天复测", async ({ page: p, browser }) 
   await phone.close();
 });
 
-test("关闭 AI，核对漏系数、原稿复核与隔天独立复练", async ({ page: p }) => {
+test("关闭 AI，核对漏系数、交卷后复核与隔天独立复练", async ({ page: p }) => {
   await login(p);
   await click(p, "AI 导师");
   await click(p, "关闭 AI");
@@ -60,21 +60,19 @@ test("关闭 AI，核对漏系数、原稿复核与隔天独立复练", async ({
   await expect(button(p, "补练一道")).toBeVisible();
   await click(p, "提交本题");
   await expect(p.getByRole("heading", { name: "已交卷" })).toBeVisible();
-  await click(p, "清空");
-  await expect(p.locator(".surface path")).toHaveCount(0);
-  await click(p, "交卷原稿");
+  await expect(button(p, "交卷原稿")).toHaveCount(0);
   await expect(p.locator(".surface path")).toHaveCount(1);
-  await expect(button(p, "清空")).toHaveCount(0);
   await lasso(p, "解答");
   await click(p, "检查这一步");
   await input.fill("sin(3x)~3x");
   await click(p, "确认并核对正误");
-  await expect(p.getByText("复核原稿 · 步骤核对")).toBeVisible();
+  await expect(p.getByText("订正 · 步骤核对")).toBeVisible();
   await p.getByText("查看当时的笔迹").first().click();
   await expect(p.locator("details[open] path")).toHaveCount(1);
   await click(p, "这条记录不适用");
   await expect(p.getByText("已标记不适用")).toBeVisible();
-  await click(p, "订正稿");
+  p.once("dialog", (d) => d.accept());
+  await click(p, "清除本题批注");
   await expect(p.locator(".surface path")).toHaveCount(0);
   await clock(p, monday + 86400000);
   await click(p, "返回");
@@ -113,7 +111,7 @@ test("离线展开旧稿后迟到五分钟，原分保留且到期只恢复一�
   await click(phone, "学习进展");
   phone.once("dialog", (d) => d.accept());
   await phone.getByText("首次练习", { exact: false }).click();
-  await expect(button(phone, "交卷原稿")).toBeVisible();
+  await expect(button(phone, "再想一想 · 看解析")).toBeVisible();
   await phone.context().setOffline(true);
   const day = 86400000;
   await clock(p, monday + day);
@@ -121,7 +119,7 @@ test("离线展开旧稿后迟到五分钟，原分保留且到期只恢复一�
   await click(p, "开始复测");
   await expect(button(p, "查看上次作答")).toHaveCount(0);
   await expect(p.locator(".surface path")).toHaveCount(0);
-  await click(phone, "交卷原稿");
+  await click(phone, "再想一想 · 看解析");
   await expect(phone.locator(".surface path")).toHaveCount(1);
   await p.getByPlaceholder("填写整数或分数").fill("1/2");
   await click(p, "提交本题");
@@ -264,7 +262,7 @@ test("同轮两台设备交不同选项，先交的冻结，另一份仍可回�
   await expect(other.locator(".choices .selected")).toContainText("C");
   await click(other, "冲突副本 1");
   await expect(other.locator(".choices .selected")).toContainText("B");
-  await click(other, "交卷原稿");
+  await click(other, "当前稿");
   await expect(other.locator(".choices .selected")).toContainText("C");
   await expect(other.getByText("答对了 · 看解析")).toBeVisible();
   await click(other, "复习");
