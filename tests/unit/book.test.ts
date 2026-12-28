@@ -32,3 +32,13 @@ test("前题加纸后整题换页，长稿续页坐标连贯，撤销后回流",
   one.main.height = 160;
   assert.equal(layout().length, 1);
 });
+
+test("续页加一行，开头仍在同一原稿坐标", () => {
+  const [item] = items;
+  const draft = empty(item.kind);
+  draft.main.height = 804;
+  const start = () => paginate([item], () => draft)[1][0].offset;
+  const before = start();
+  draft.main.height += 48;
+  assert.equal(start(), before);
+});

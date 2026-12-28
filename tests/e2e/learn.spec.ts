@@ -1,4 +1,4 @@
-import { test, expect, login, newDevice, button, click, write, lasso, clock, monday } from "./study";
+import { choose, test, expect, login, newDevice, button, click, write, lasso, clock, monday } from "./study";
 
 test("平板练习，手机回看和隔天复测", async ({ page: p, browser }) => {
   const email = await login(p);
@@ -43,7 +43,7 @@ test("关闭 AI，核对漏系数、原稿复核与隔天独立复练", async ({
   await click(p, "关闭 AI");
   await expect(button(p, "启用 AI")).toBeVisible();
   await click(p, "课程");
-  await p.getByText("第 3 题", { exact: false }).click();
+  await choose(p, 3);
   await write(p, "解答");
   await lasso(p, "解答");
   await click(p, "检查这一步");
@@ -190,7 +190,7 @@ test("一个账号两个目标，今日安排跨设备、章节进度和凌晨�
   await expect(other.getByText("考研数学二")).toBeVisible();
   await click(other, "课程");
   await expect(other.getByRole("progressbar", { name: "函数极限进度" })).toHaveAttribute("value", "1");
-  await other.getByRole("region", { name: "数学基础" }).getByText("第 1 题", { exact: false }).click();
+  await choose(other, 1, "数学基础");
   await expect(other.locator(".questionRow small").first()).toContainText("第 1 题");
   await clock(p, monday + 8 * 3600000);
   await click(p, "课程");
@@ -311,11 +311,12 @@ test("从课程进入练习后连续专注，返回时找回列表位置", async
   await p.setViewportSize({ width: 390, height: 640 });
   await login(p);
   await click(p, "学习");
-  const original = p.getByText("第 4 题", { exact: false });
+  const original = p.getByRole("region", { name: "高等数学" }).getByText("按题号练习");
   await original.evaluate((node) => node.scrollIntoView({ block: "center" }));
   const y = await p.evaluate(() => window.scrollY);
   expect(y).toBeGreaterThan(10);
   await original.click();
+  await click(p, "第 4 题");
   await click(p, "专注视图");
   await click(p, "上一题");
   await expect(p.getByPlaceholder("也可输入解答")).toBeVisible();
@@ -324,6 +325,7 @@ test("从课程进入练习后连续专注，返回时找回列表位置", async
   await expect(p.locator("h1")).toHaveText("课程");
   await expect.poll(() => p.evaluate(() => window.scrollY)).toBeCloseTo(y, 0);
   await original.click();
+  await click(p, "第 4 题");
   await expect(button(p, "专注视图")).toHaveAttribute("aria-pressed", "false");
 });
 
@@ -370,7 +372,7 @@ test("提前练习、复测续写与转普通练习时保留两份稿，查看�
   await click(p, "复习");
   await expect(button(p, "开始复测")).toBeVisible();
   await click(p, "课程");
-  await p.getByRole("region", { name: "高等数学" }).getByText("第 1 题", { exact: false }).click();
+  await choose(p, 1, "高等数学");
   p.once("dialog", (d) => d.accept());
   await click(p, "查看上次作答");
   await expect(p.getByText("复测前的练习稿")).toBeVisible();
@@ -416,16 +418,14 @@ test("后台检查第 1 题的回复迟到，不关闭新打开的第 2 题", as
   await expect(p.getByRole("heading", { name: "答对了" })).toBeVisible();
 });
 
-test("同页读例题、批注与随堂手写，跨设备续读后隔天独立复测", async ({ page: p, browser }) => {
+test("讲解与练习分别翻阅，保留批注与随堂手写，跨设备续读后隔天独立复测", async ({ page: p, browser }) => {
   await p.setViewportSize({ width: 820, height: 1180 });
   const email = await login(p);
   await click(p, "开始学习");
   const book = p.locator("dialog.reader");
   await click(p, "把实心点移到 1");
   await expect(book.getByText("f(1) = 1")).toBeVisible();
-  await book.locator(".think").click();
-  await expect(book.getByText("原式在零处分母为零", { exact: false })).toBeVisible();
-  await click(p, "关闭讲解");
+  await expect(book.locator(".problem")).toHaveCount(0);
   await write(p, "讲义批注");
   await click(p, "下一节");
   await expect(book.getByRole("heading", { name: "分母趋近于零时，先找共同因子" })).toBeVisible();
@@ -436,12 +436,14 @@ test("同页读例题、批注与随堂手写，跨设备续读后隔天独立�
   await phone.close();
   await click(p, "上一节");
   await expect(book.locator('svg[aria-label="讲义批注"] path')).toHaveCount(1);
-  await click(p, "随堂练习");
-  await write(p, "第 1 题演算区", 45);
-  const path = book.locator('svg[aria-label="第 1 题演算区"] path');
+  await click(p, "练习");
+  await expect(book.locator(".lesson")).toHaveCount(0);
+  await write(p, "练习纸 1", 252);
+  const path = book.locator('svg[aria-label="练习纸 1"] path');
   const ink = await path.getAttribute("d");
   await click(p, "合上讲义");
   await click(p, "继续学习");
+  await click(p, "练习");
   await expect(path).toHaveAttribute("d", ink!);
   await click(p, "提示");
   await expect(book.locator(".help .katex").first()).toBeVisible();
@@ -458,34 +460,89 @@ test("同页读例题、批注与随堂手写，跨设备续读后隔天独立�
   await click(p, "辅导");
   await expect(button(p, "看知识讲解与例题")).toHaveCount(0);
 });
-test("书页自动扩展、撤销回流和跨页续写，后题笔迹始终跟题", async ({ page: p }) => {
-  await p.setViewportSize({ width: 820, height: 1180 });
+test("课程按节直达整页练习，页边跨题面一笔可擦除、撤销并跨设备恢复", async ({ page: p, browser }) => {
+  await p.setViewportSize({ width: 868, height: 1340 });
+  const email = await login(p);
+  await click(p, "课程");
+  const course = p.getByRole("region", { name: "高等数学" });
+  await expect(course.locator(".topic")).toHaveCount(8);
+  await expect(course.getByText("求下列极限")).toHaveCount(0);
+  await course.locator(".topic").first().getByText("练习", { exact: false }).click();
+  const page = p.locator(".practice").first();
+  await expect(page.locator(".problem")).toHaveCount(3);
+  await expect(page.locator(".extend,.grip")).toHaveCount(0);
+  const surface = page.locator("svg.surface"),
+    path = surface.locator("path");
+  const box = (await surface.boundingBox())!;
+  const draw = async (x: number, y: number, endX: number, endY: number) => {
+    const k = box.width / 840;
+    await p.mouse.move(box.x + x * k, box.y + y * k);
+    await p.mouse.down();
+    await p.mouse.move(box.x + endX * k, box.y + endY * k, { steps: 10 });
+    await p.mouse.up();
+  };
+  await draw(10, 190, 830, 286);
+  await expect(path).toHaveCount(1);
+  const full = await path.getAttribute("d");
+  expect(full).toMatch(/^M-5/);
+  expect(full).toMatch(/L7[67]\d/);
+  await click(p, "橡皮擦");
+  await draw(420, 225, 420, 260);
+  await expect(path).toHaveCount(0);
+  await click(p, "撤销");
+  await expect(path).toHaveAttribute("d", full!);
+  await click(p, "讲解");
+  await expect(p.locator(".lesson")).toBeVisible();
+  await click(p, "练习");
+  await expect(path).toHaveAttribute("d", full!);
+  await click(p, "合上讲义");
+  await expect(p.locator(".reader")).toHaveCount(0);
+  const phone = await newDevice(browser, true);
+  await login(phone, email, false);
+  await click(phone, "继续学习");
+  await click(phone, "练习");
+  await expect(phone.locator(".practice svg.surface path")).toHaveAttribute("d", full!);
+  await phone.close();
+});
+test("按行加纸、多题回流，长稿换页后笔迹仍跟题", async ({ page: p }) => {
+  await p.setViewportSize({ width: 868, height: 1340 });
   await login(p);
   await click(p, "开始学习");
-  const book = p.locator("dialog.reader");
-  const second = book.locator('svg[aria-label="第 2 题演算区"]');
-  await expect(book.locator(".extend,.grip")).toHaveCount(0);
-  await write(p, "第 2 题演算区", 50);
-  const d = await second.locator("path").getAttribute("d");
-  const firstPage = book.locator(".practice").first();
-  await expect(firstPage.locator(".problem")).toHaveCount(2);
-  await write(p, "第 1 题演算区", 125);
-  await expect(firstPage.locator(".problem")).toHaveCount(1);
-  await expect(second.locator("path")).toHaveAttribute("d", d!);
+  await click(p, "练习");
+  const first = p.locator(".practice").first();
+  const second = first.locator(".problem").nth(1);
+  const before = await second.evaluate((el) => el.offsetTop);
+  await write(p, "练习纸 1", 772);
+  const path = first.locator("svg.surface path");
+  const old = await path.getAttribute("d");
+  await write(p, "练习纸 1", 314);
+  await expect.poll(() => second.evaluate((el) => el.offsetTop)).toBe(before + 48);
+  await expect(first.locator(".problem")).toHaveCount(3);
   await click(p, "撤销");
-  await expect(firstPage.locator(".problem")).toHaveCount(2);
-  for (let i = 0; i < 3; i++) await click(p, "第 1 题增加空白");
-  const continuation = book.locator('svg[aria-label="第 1 题演算区"]').last();
-  await expect(continuation).toHaveAttribute("viewBox", /^0 [1-9]/);
-  await continuation.scrollIntoViewIfNeeded();
-  const box = (await continuation.boundingBox())!;
-  await p.mouse.click(box.x + 85, box.y + 40);
+  await expect(path).toHaveAttribute("d", old!);
+  const extra = () => click(p, "第 1 题增加空白");
+  for (let n = 0; n < 3; n++) await extra();
+  const next = p.locator(".practice").nth(1);
+  await expect(next.locator(".problem").first()).toHaveAttribute("data-question", "3");
+  await expect(next.locator("svg.surface path")).toHaveCount(1);
+  await click(p, "撤销");
+  await expect(first.locator(".problem")).toHaveCount(3);
+  for (let n = 2; n < 16; n++) await extra();
+  await expect(next.locator(".qhead b").first()).toContainText("续");
+  await write(p, "练习纸 2", 140);
+  const saved = await next
+    .locator("svg.surface path")
+    .evaluateAll((lines) => lines.map((l) => l.getAttribute("d")));
+  expect(saved).toHaveLength(2);
   await click(p, "合上讲义");
   await click(p, "继续学习");
-  await expect(continuation.locator("path")).toHaveCount(1);
-  await expect(second.locator("path")).toHaveAttribute("d", d!);
+  await click(p, "练习");
+  await expect
+    .poll(() =>
+      next.locator("svg.surface path").evaluateAll((lines) => lines.map((l) => l.getAttribute("d"))),
+    )
+    .toEqual(saved);
 });
-
 test("随堂题轻点选答、圈画保留原选项，目录可直接跳到章末", async ({ page: p }) => {
   await p.setViewportSize({ width: 1180, height: 820 });
   await p.goto("/");
@@ -493,6 +550,7 @@ test("随堂题轻点选答、圈画保留原选项，目录可直接跳到章�
   await click(p, "开始学习");
   await click(p, "下一节");
   const book = p.locator("dialog.reader");
+  await click(p, "练习");
   const option = book.locator(".choices button").nth(2);
   await option.waitFor();
   const r = (await option.boundingBox())!;
@@ -505,11 +563,11 @@ test("随堂题轻点选答、圈画保留原选项，目录可直接跳到章�
   await p.mouse.move(x - r.width + 16, y, { steps: 6 });
   await p.mouse.up();
   await expect(option).toHaveAttribute("aria-pressed", "true");
-  await expect(book.locator(".problem").first().locator('svg[aria-label="题面"] path')).toHaveCount(1);
+  await expect(book.locator(".practice svg.surface path")).toHaveCount(1);
   await click(p, "核对");
   await expect(book.getByRole("heading", { name: "答对了" })).toBeVisible();
   await click(p, "关闭讲解");
   await click(p, "本章目录");
   await book.locator(".directory button").filter({ hasText: "章末综合" }).click();
-  await expect(book.locator(".chapter")).toContainText("1.7");
+  await expect(book.locator(".running").first()).toContainText("1.8");
 });

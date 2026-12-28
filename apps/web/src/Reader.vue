@@ -3,7 +3,6 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import {
   ArrowLeft,
   ArrowRight,
-  BookOpen,
   List,
   PenLine,
   Highlighter,
@@ -21,13 +20,15 @@ import { useStudy } from "./store";
 import { useWorkbook } from "./workbook";
 import MathText from "./MathText.vue";
 import Ink from "./Ink.vue";
-import QuestionFace from "./QuestionFace.vue";
+import { math } from "./math";
+import { pagePaper, type Piece } from "./bookPages";
+import { sections } from "./learning";
 
 const s = useStudy();
 const { item, lesson: book, margin: marginId } = s.reading!;
 const q = s.overview!.items.find((t) => t.id === item)!;
 const chapter = s.overview!.items.filter((t) => t.course === q.course && t.chapter === q.chapter);
-const topics = chapter.filter((t, i) => chapter.findIndex((x) => x.topic === t.topic) === i);
+const topics = sections(chapter);
 const exercises = chapter.filter((t) => t.topic === q.topic);
 const index = topics.findIndex((t) => t.topic === q.topic);
 const title = q.chapter === "函数极限" ? "函数与极限" : q.chapter;
@@ -38,12 +39,15 @@ const {
   margin,
   record,
   pages,
-  previous,
+  canUndo,
   pending,
   auto,
   feedback,
   current,
-  change,
+  apply,
+  expand,
+  write,
+  erase,
   undo,
   answer,
   act,
@@ -53,8 +57,9 @@ const dialog = ref<HTMLDialogElement>(),
   scroll = ref<HTMLElement>();
 const tool = ref(0),
   menu = ref(false),
-  options = ref(false),
-  check = ref(false);
+  options = ref(false);
+const practice = ref(!!s.reading?.practice);
+const positions = [0, 0];
 const tools = [PenLine, Highlighter, Eraser],
   labels = ["笔", "荧光笔", "橡皮擦"];
 const point = ref(4),
@@ -63,9 +68,11 @@ const near = computed(() => Number(distance.value.toFixed(2)));
 const pageWidth = 840,
   pageHeight = 1210;
 const width = ref(innerWidth);
-const single = ref(false);
+const single = ref(true);
 const magnify = ref(false);
-const double = computed(() => !single.value && width.value >= 1120);
+const double = computed(
+  () => practice.value && pages.value.length > 1 && !single.value && width.value >= 1120,
+);
 const scale = computed(() =>
   width.value < 650 && magnify.value
     ? 650 / pageWidth
@@ -82,29 +89,53 @@ const resize = new ResizeObserver(([e]) => (width.value = e.contentRect.width));
 const number = (t: Item) => exercises.indexOf(t) + 1;
 const finished = (t: Item) => !!record(t)?.finished;
 const solution = computed(() => current.value?.attempt);
-function goToExercises() {
-  const page = scroll.value?.querySelector(".practice");
-  page?.scrollIntoView({ block: "start", inline: "nearest" });
+async function show(toPractice: boolean) {
+  if (practice.value === toPractice || !scroll.value) return;
+  positions[Number(practice.value)] = scroll.value.scrollTop;
+  feedback.value = undefined;
+  menu.value = options.value = false;
+  practice.value = toPractice;
+  await nextTick();
+  scroll.value?.scrollTo(0, positions[Number(toPractice)]);
+}
+function pick(e: PointerEvent) {
+  const choices = scroll.value?.querySelectorAll<HTMLButtonElement>(".problem .choices button:enabled") ?? [];
+  for (const el of choices) {
+    const r = el.getBoundingClientRect();
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+      el.click();
+      return true;
+    }
+  }
+  return false;
+}
+async function mark(parts: Piece[], paper: Paper) {
+  if (tool.value === 2) {
+    const kept = new Set(paper.strokes.map((l) => l.id));
+    erase(
+      parts,
+      new Set(
+        pagePaper(parts, draft)
+          .strokes.filter((l) => !kept.has(l.id))
+          .map((l) => l.id),
+      ),
+    );
+    return;
+  }
+  const line = paper.strokes.at(-1);
+  if (!line) return;
+  const t = write(parts, line);
+  if (!t) return;
+  const top = () =>
+    scroll.value?.querySelector('[data-question="' + number(t) + '"]')?.getBoundingClientRect().top;
+  const before = top();
+  await nextTick();
+  if (before !== undefined) scroll.value?.scrollBy(0, (top() ?? before) - before);
 }
 async function leave(next?: Item) {
   if (!(await saved()) || s.busy) return;
-  if (next) await s.readLesson(next.id);
+  if (next) await s.readLesson(next.id, practice.value);
   else s.reading = undefined;
-}
-function expand(t: Item) {
-  const p = draft(t).main;
-  setPaper(t, { ...p, height: p.height + 300 });
-}
-async function setPaper(t: Item, p: Paper) {
-  const grows = p.height > draft(t).main.height;
-  // 后一道题需要整题换页时，让刚写过的那一行留在原来的视线高度。
-  const top = () =>
-    scroll.value?.querySelector('[data-question="' + number(t) + '"]')?.getBoundingClientRect().top;
-  const before = grows ? top() : undefined;
-  change(t, "main", { ...p, auto: auto.value });
-  if (before === undefined) return;
-  await nextTick();
-  scroll.value?.scrollBy(0, (top() ?? before) - before);
 }
 async function detail(t: Item) {
   if (!(await saved())) return;
@@ -113,8 +144,7 @@ async function detail(t: Item) {
   else await s.run({ type: "open", item: t.id, mode: "book" }, true);
 }
 function escape() {
-  if (check.value || menu.value || options.value || feedback.value) {
-    check.value = false;
+  if (menu.value || options.value || feedback.value) {
     menu.value = options.value = false;
     feedback.value = undefined;
   } else void leave();
@@ -142,6 +172,10 @@ onUnmounted(() => resize.disconnect());
         <List />
         <span>{{ q.course }}</span>
       </button>
+      <div class="modes row" aria-label="学习方式">
+        <button class="plain" :aria-pressed="!practice" @click="show(false)">讲解</button>
+        <button class="plain" :aria-pressed="practice" @click="show(true)">练习</button>
+      </div>
       <div class="pens row">
         <button
           v-for="(icon, i) in tools"
@@ -155,17 +189,13 @@ onUnmounted(() => resize.disconnect());
         </button>
         <button
           class="plain"
-          :disabled="acting || !!s.pendingSubmit || !previous.length"
+          :disabled="acting || !!s.pendingSubmit || !canUndo(practice)"
           aria-label="撤销"
-          @click="undo"
+          @click="undo(practice)"
         >
           <Undo2 />
         </button>
       </div>
-      <button class="plain jump" aria-label="随堂练习" @click="goToExercises">
-        <BookOpen />
-        <span>随堂练习</span>
-      </button>
       <button
         class="plain"
         aria-label="书页设置"
@@ -201,9 +231,9 @@ onUnmounted(() => resize.disconnect());
         <input type="checkbox" v-model="auto" />
         自动扩展书写空间
       </label>
-      <label v-if="width >= 1120">
-        <input type="checkbox" v-model="single" />
-        只看单页
+      <label v-if="width >= 1120 && practice && pages.length > 1">
+        <input type="checkbox" :checked="!single" @change="single = !single" />
+        双页并排
       </label>
       <label v-if="width < 650">
         <input type="checkbox" v-model="magnify" />
@@ -218,18 +248,19 @@ onUnmounted(() => resize.disconnect());
         :class="{ double }"
         :style="{ '--scale': scale, '--width': frame.width }"
       >
-        <section class="frame" :style="frame">
+        <section v-if="!practice" class="frame" :style="frame">
           <div class="leaf">
             <div class="running">
               <span>第一章　{{ title }}</span>
               <span>{{ q.course }}</span>
             </div>
             <Ink
+              class="sheet-ink"
               fixed
               :paper="margin.draft.main"
               :book="{ tool }"
               label="讲义批注"
-              @change="change(undefined, 'main', $event)"
+              @change="apply([{ area: 'main', paper: $event }])"
             >
               <div class="lesson" :class="{ compact: book.figure }">
                 <div class="chapter">1.{{ index + 1 }}　{{ q.topic }}</div>
@@ -312,94 +343,100 @@ onUnmounted(() => resize.disconnect());
                   <span>{{ i + 1 }}</span>
                   <div><MathText :text="step" /></div>
                 </div>
-                <button class="think" @click="check = true">
-                  <b>想一想</b>
-                  <MathText :text="book.check" />
-                  <ChevronRight />
-                </button>
               </div>
             </Ink>
             <div class="folio">1.{{ index + 1 }}　 /　01</div>
           </div>
         </section>
-        <section class="frame practice" v-for="(parts, n) in pages" :key="n" :style="frame">
-          <div class="leaf">
-            <div class="running">
-              <span>1.{{ index + 1 }}　{{ q.topic }}</span>
-              <span>{{ index === topics.length - 1 && topics.length > 1 ? "章末练习" : "随堂练习" }}</span>
-            </div>
-            <div
-              class="problem"
-              :data-question="number(t)"
-              v-for="{ item: t, offset, height, last } in parts"
-              :key="t.id + '-' + offset"
-              :aria-label="'第 ' + number(t) + ' 题'"
-            >
-              <div class="qhead">
-                <b>{{ String(number(t)).padStart(2, "0") }}{{ offset ? "　续" : "" }}</b>
-                <button
-                  class="plain right"
-                  v-if="!finished(t)"
-                  :disabled="s.busy || s.offline"
-                  @click="sheet(t)?.attempt?.hints.length ? (feedback = t) : act(t, 'hint')"
-                >
-                  <Lightbulb />
-                  提示
-                </button>
-                <button v-else class="plain right" @click="detail(t)">回看原稿</button>
+        <template v-else>
+          <section class="frame practice" v-for="(parts, n) in pages" :key="n" :style="frame">
+            <div class="leaf">
+              <div class="running">
+                <span>1.{{ index + 1 }}　{{ q.topic }}</span>
+                <span>{{ index === topics.length - 1 && topics.length > 1 ? "章末练习" : "随堂练习" }}</span>
               </div>
-              <QuestionFace
-                v-if="!offset"
-                :item="t"
-                :paper="draft(t).annotation"
-                :answer="draft(t).answer"
-                :annotating="!finished(t)"
-                :locked="finished(t)"
-                :book-tool="tool"
-                @answer="answer(t, $event)"
-                @change="change(t, 'annotation', $event)"
-              />
+              <div
+                class="problem"
+                :data-question="number(t)"
+                v-for="{ item: t, offset, height, last, top, start } in parts"
+                :style="{ height: start - top + height + (last ? 54 : 0) + 'px' }"
+                :key="t.id + '-' + offset"
+                :aria-label="'第 ' + number(t) + ' 题'"
+              >
+                <div class="qhead">
+                  <b>{{ String(number(t)).padStart(2, "0") }}{{ offset ? "　续" : "" }}</b>
+                  <button
+                    class="plain right"
+                    v-if="!finished(t)"
+                    :disabled="s.busy || s.offline"
+                    @click="sheet(t)?.attempt?.hints.length ? (feedback = t) : act(t, 'hint')"
+                  >
+                    <Lightbulb />
+                    提示
+                  </button>
+                  <button v-else class="plain right" @click="detail(t)">回看原稿</button>
+                </div>
+                <div v-if="!offset" class="typeset" :class="{ compact: draft(t).annotation.height === 160 }">
+                  <h2>{{ t.title }}</h2>
+                  <div v-html="math(t.formula)" />
+                  <div v-if="t.options" class="choices">
+                    <button
+                      v-for="(opt, i) in t.options"
+                      :key="i"
+                      :disabled="finished(t)"
+                      :aria-pressed="draft(t).answer === 'ABCD'[i]"
+                      @click="answer(t, 'ABCD'[i])"
+                    >
+                      {{ "ABCD"[i] }}　{{ opt }}
+                    </button>
+                  </div>
+                </div>
+                <div class="footline row" v-if="last">
+                  <template v-if="!finished(t)">
+                    <button class="plain" :aria-label="'第 ' + number(t) + ' 题增加空白'" @click="expand(t)">
+                      <Plus />
+                    </button>
+                    <span v-if="t.options" class="picked right">
+                      {{ draft(t).answer ? "已选 " + draft(t).answer : "轻点选项作答" }}
+                    </span>
+                    <button v-else-if="t.kind === 'written'" class="plain right" @click="detail(t)">
+                      检查步骤
+                    </button>
+                    <input
+                      class="right"
+                      v-else
+                      :value="draft(t).answer"
+                      :aria-label="'第 ' + number(t) + ' 题答案'"
+                      :placeholder="t.kind === 'integer' ? '填写整数' : '填写整数或分数'"
+                      @input="answer(t, ($event.target as HTMLInputElement).value)"
+                      @keyup.enter="act(t, 'submit')"
+                    />
+                    <button class="verify" :disabled="s.busy || s.offline" @click="act(t, 'submit')">
+                      {{ t.kind === "written" ? "交卷" : "核对" }}
+                    </button>
+                  </template>
+                  <button v-else-if="sheet(t)?.solution" class="plain right" @click="feedback = t">
+                    查看解法
+                    <ChevronRight />
+                  </button>
+                  <button v-else class="plain right" @click="detail(t)">
+                    查看这次作答
+                    <ChevronRight />
+                  </button>
+                </div>
+              </div>
+              <div class="folio">—　{{ n + 1 }}　—</div>
               <Ink
-                :paper="{ ...draft(t).main, auto }"
-                :locked="finished(t)"
-                :book="{ tool, offset, height }"
-                :label="'第 ' + number(t) + ' 题演算区'"
-                @change="setPaper(t, $event)"
+                class="sheet-ink"
+                fixed
+                :book="{ tool, tap: pick }"
+                :label="'练习纸 ' + (n + 1)"
+                :paper="pagePaper(parts, draft)"
+                @change="mark(parts, $event)"
               />
-              <div class="footline row" v-if="last">
-                <template v-if="!finished(t)">
-                  <button class="plain" :aria-label="'第 ' + number(t) + ' 题增加空白'" @click="expand(t)">
-                    <Plus />
-                  </button>
-                  <span v-if="t.options" class="picked">
-                    {{ draft(t).answer ? "已选 " + draft(t).answer : "轻点选项作答" }}
-                  </span>
-                  <button v-else-if="t.kind === 'written'" class="plain" @click="detail(t)">检查步骤</button>
-                  <input
-                    v-else
-                    :value="draft(t).answer"
-                    :aria-label="'第 ' + number(t) + ' 题答案'"
-                    :placeholder="t.kind === 'integer' ? '填写整数' : '填写整数或分数'"
-                    @input="answer(t, ($event.target as HTMLInputElement).value)"
-                    @keyup.enter="act(t, 'submit')"
-                  />
-                  <button class="verify right" :disabled="s.busy || s.offline" @click="act(t, 'submit')">
-                    {{ t.kind === "written" ? "交卷" : "核对" }}
-                  </button>
-                </template>
-                <button v-else-if="sheet(t)?.solution" class="plain right" @click="feedback = t">
-                  查看解法
-                  <ChevronRight />
-                </button>
-                <button v-else class="plain right" @click="detail(t)">
-                  查看这次作答
-                  <ChevronRight />
-                </button>
-              </div>
             </div>
-            <div class="folio">1.{{ index + 1 }}　 /　{{ String(n + 2).padStart(2, "0") }}</div>
-          </div>
-        </section>
+          </section>
+        </template>
       </div>
       <div class="next row">
         <button v-if="index > 0" class="plain" @click="leave(topics[index - 1])">
@@ -416,31 +453,12 @@ onUnmounted(() => resize.disconnect());
         </button>
       </div>
     </div>
-    <div
-      v-if="check || feedback"
-      class="shade"
-      @click="
-        check = false;
-        feedback = undefined;
-      "
-    />
-    <div v-if="check || feedback" class="fly help">
-      <button
-        aria-label="关闭讲解"
-        class="plain right"
-        @click="
-          check = false;
-          feedback = undefined;
-        "
-      >
+    <div v-if="feedback" class="shade" @click="feedback = undefined" />
+    <div v-if="feedback" class="fly help">
+      <button aria-label="关闭讲解" class="plain right" @click="feedback = undefined">
         <X />
       </button>
-      <template v-if="check">
-        <h3>想一想</h3>
-        <MathText :text="book.check" />
-        <MathText :text="book.answer" />
-      </template>
-      <template v-else-if="feedback && solution">
+      <template v-if="solution">
         <small>第 {{ number(feedback) }} 题</small>
         <template v-if="solution.finished">
           <h2>
@@ -528,15 +546,27 @@ onUnmounted(() => resize.disconnect());
   height: 21px;
 }
 .pens {
-  margin: auto;
+  margin-left: auto;
   gap: 5px;
 }
 .pens button[aria-pressed="true"] {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, var(--paper));
 }
-.jump {
+.modes {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  gap: 14px;
+}
+.modes button {
+  font: 600 19px var(--serif);
+  color: var(--muted);
+  border-radius: 0;
+}
+.modes button[aria-pressed="true"] {
   color: var(--accent);
+  box-shadow: 0 3px var(--accent);
 }
 .book-scroll {
   overflow: auto;
@@ -599,18 +629,25 @@ onUnmounted(() => resize.disconnect());
 .leaf :deep(.answers) {
   max-width: none;
 }
-.lesson {
+.leaf .sheet-ink {
   position: absolute;
   inset: 0;
+  max-width: none;
+}
+.sheet-ink :deep(.paper.fixed) {
+  background: transparent;
+}
+.folio {
+  pointer-events: none;
+}
+.lesson {
+  position: absolute;
+  inset: 86px 60px 84px;
   font-size: 22px;
   line-height: 1.83;
 }
 .lesson.compact .rule {
   margin: 12px 0 14px;
-}
-.lesson.compact .think {
-  margin-top: 7px;
-  padding: 6px 0;
 }
 .lesson.compact {
   font-size: 20px;
@@ -675,33 +712,12 @@ onUnmounted(() => resize.disconnect());
   font: italic 22px Georgia;
   margin-top: 13px;
 }
-.think {
-  background: none;
-  width: 100%;
-  justify-content: flex-start;
-  white-space: normal;
-  text-align: left;
-  border: 0;
-  border-radius: 0;
-  border-top: 1px solid var(--line);
-  padding: 14px 0;
-  margin-top: 18px;
-  display: flex;
-  gap: 18px;
-  font: inherit;
-}
-.think svg {
-  margin-left: auto;
-}
-.think b,
 figcaption b {
   color: var(--accent);
-  white-space: nowrap;
 }
-.think,
 figcaption {
   position: relative;
-  z-index: 1;
+  z-index: 2;
 }
 figure {
   display: flex;
@@ -730,53 +746,98 @@ figcaption input {
 figcaption button {
   font-size: 17px;
 }
-.qhead {
-  height: 38px;
+.problem {
+  position: relative;
+}
+.qhead,
+.footline {
+  position: absolute;
+  left: 0;
+  right: 0;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+}
+.qhead {
+  top: 0;
+  height: 42px;
 }
 .qhead b {
-  font: 700 25px Georgia;
-  color: var(--gold);
+  font: 700 26px Georgia;
+  color: var(--accent);
+}
+.qhead button,
+.footline button,
+.footline input {
+  position: relative;
+  z-index: 2;
+  font-size: 20px;
+  height: 44px;
 }
 .qhead button,
 .footline button {
-  font-size: 20px;
   color: var(--accent);
-  height: 46px;
+  border: none;
+  background: transparent;
 }
 .qhead svg,
 .footline svg {
-  width: 22px;
-  height: 22px;
+  width: 23px;
+  height: 23px;
 }
-.problem :deep(.prompt h2) {
-  font-size: 30px;
+.typeset {
+  padding-top: 4px;
 }
-.problem :deep(.prompt .katex-display) {
-  font-size: 27px;
+.typeset h2 {
+  margin: 0 98px 0 50px;
+  font: 600 26px/1.36 var(--serif);
+}
+.typeset :deep(.katex-display) {
+  font-size: 26px;
+  margin: 12px 0;
+}
+.typeset.compact :deep(.katex-display) {
+  font-size: 24px;
+  margin: 8px 0;
+}
+.choices {
+  position: absolute;
+  top: 174px;
+  left: 0;
+  right: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+.choices button {
+  font: 24px var(--serif);
+  height: 68px;
+  background: none;
+}
+.choices button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--tint);
 }
 .footline {
-  height: 74px;
+  bottom: 0;
+  height: 54px;
 }
 .footline input {
-  width: 230px;
-  border: none;
+  width: 185px;
+  border: 0;
   background: transparent;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
-  font: 20px system-ui;
+  font: 18px system-ui;
 }
 .picked {
-  font-size: 20px;
-  color: var(--accent);
+  font-size: 18px;
+  color: var(--muted);
 }
 .footline .verify {
-  background: var(--accent);
-  color: var(--paper);
-  border: none;
-  padding: 0 22px;
+  font: 600 21px var(--serif);
+  padding: 0 12px;
 }
 .next {
   margin: 16px auto 36px;
@@ -838,6 +899,30 @@ figcaption button {
 .help :deep(.equation) {
   clear: both;
 }
+@media (max-width: 840px) {
+  .modes {
+    position: static;
+    transform: none;
+    gap: 1px;
+    margin-inline: auto;
+  }
+  .barline .modes button {
+    font-size: 16px;
+    padding-inline: 7px;
+  }
+  .pens {
+    margin-left: 0;
+  }
+}
+@media (max-width: 370px) {
+  .barline button.plain {
+    min-width: 29px;
+    padding: 2px;
+  }
+  .barline .modes button.plain {
+    min-width: 36px;
+  }
+}
 @media (max-width: 650px) {
   .barline {
     gap: 2px;
@@ -846,8 +931,7 @@ figcaption button {
   .pens {
     gap: 1px;
   }
-  .contents span,
-  .jump span {
+  .contents span {
     display: none;
   }
   .spread {

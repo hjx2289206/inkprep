@@ -18,7 +18,7 @@ const props = defineProps<{
   label: string;
   diagnostic?: boolean;
   related?: boolean;
-  book?: { tool: number; offset?: number; height?: number; tap?: (e: PointerEvent) => boolean };
+  book?: { tool: number; tap?: (e: PointerEvent) => boolean };
 }>();
 const emit = defineEmits<{ change: [paper: Paper]; diagnose: [] }>();
 const s = useStudy();
@@ -46,13 +46,15 @@ function clear() {
 }
 const origin = ref<Point>([0, 0]),
   zoom = ref(1),
-  ratio = computed(() => (props.infinite ? zoom.value : w.value / 720));
+  ratio = computed(() => (props.infinite ? zoom.value : props.book ? 1 : w.value / 720));
 const mobile = ref(matchMedia("(max-width: 600px)").matches);
 const read = computed(() => props.locked || (props.infinite && mobile.value));
 const view = computed(() =>
   props.infinite
     ? [...origin.value, w.value / ratio.value, h.value / ratio.value]
-    : [0, props.book?.offset ?? 0, 720, props.book?.height ?? shown.value.height],
+    : props.book
+      ? [-60, -86, 840, 1210]
+      : [0, 0, 720, shown.value.height],
 );
 const current = ref<Paper>(),
   shown = computed(() => current.value || paper.value);
@@ -99,7 +101,7 @@ let at: (event: PointerEvent) => Point;
 function startPoint(e: PointerEvent) {
   const { left, top, width } = svg.value!.getBoundingClientRect();
   const [x, y] = view.value;
-  const scale = props.book ? width / 720 : ratio.value;
+  const scale = props.book ? width / view.value[2] : ratio.value;
   at = (ev) => [x + (ev.clientX - left) / scale, y + (ev.clientY - top) / scale];
   return at(e);
 }
@@ -198,7 +200,10 @@ function move(e: PointerEvent) {
   const events = e.getCoalescedEvents?.() || [];
   for (const sample of events.length ? events : [e]) {
     const p = at(sample);
-    if (!props.infinite) {
+    if (props.book) {
+      p[0] = Math.max(-60, Math.min(780, p[0]));
+      p[1] = Math.max(-86, Math.min(1124, p[1]));
+    } else if (!props.infinite) {
       p[0] = clamp(p[0], 720);
       if (!props.fixed && draft.auto && line.value && p[1] > draft.height - 36) draft.height += 300;
       p[1] = clamp(p[1], draft.height + (props.fixed ? 0 : 15));
@@ -523,7 +528,7 @@ watch(
       class="paper"
       ref="frame"
       :class="{ infinite, fixed }"
-      :style="infinite ? { height: 'max(440px, 68dvh)' } : { aspectRatio: '720 / ' + view[3] }"
+      :style="infinite ? { height: 'max(440px, 68dvh)' } : { aspectRatio: view[2] + ' / ' + view[3] }"
     >
       <slot :scale="ratio" />
       <svg

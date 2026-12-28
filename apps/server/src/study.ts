@@ -1,3 +1,4 @@
+import { bookDraft } from "@inkprep/contracts/paper";
 import { book, notebooks, page } from "./notebooks";
 import { diagnose, summarize } from "./steps";
 import { randomUUID } from "node:crypto";
@@ -170,7 +171,7 @@ function start(s: State, act: Extract<Action, { type: "open" }>, now: number) {
   const sheet = { id, revision: 0, draft: empty(q.kind), copies: [], attempt };
   if (mode === "book") {
     attempt.openBook = true;
-    sheet.draft.main.height = 160;
+    sheet.draft = bookDraft(q.kind);
   }
   s.sheets.push(sheet);
   return sheet;

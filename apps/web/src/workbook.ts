@@ -1,8 +1,8 @@
 import { computed, reactive, ref, shallowRef } from "vue";
-import type { Draft, Item, Paper, Sheet } from "@inkprep/contracts";
-import { empty } from "@inkprep/contracts/paper";
+import type { Draft, Item, Paper, Sheet, Stroke } from "@inkprep/contracts";
+import { bookDraft } from "@inkprep/contracts/paper";
 import { useStudy } from "./store";
-import { paginate } from "./bookPages";
+import { paginate, row, translate, type Piece } from "./bookPages";
 
 type Area = "main" | "annotation";
 type Edit = { item?: Item; area: Area; paper: Paper };
@@ -12,15 +12,11 @@ export function useWorkbook(items: Item[], marginId: string) {
   const pending = reactive(new Map<string, Draft>());
   const opening = new Map<string, Promise<Sheet | undefined>>();
   const acting = ref(false);
-  const previous = shallowRef<Edit[]>([]);
+  const previous = shallowRef<Edit[][]>([]);
   const auto = ref(true);
   const feedback = ref<Item>();
   const fresh = reactive<Record<string, Draft>>({});
-  for (const q of items) {
-    const draft = empty(q.kind);
-    draft.main.height = 160;
-    fresh[q.id] = draft;
-  }
+  for (const q of items) fresh[q.id] = bookDraft(q.kind);
   const margin = computed(() => s.neighbors[marginId]);
   const record = (q: Item) => s.overview!.history.findLast((a) => a.item === q.id && !a.parked);
   function sheet(q: Item) {
@@ -73,17 +69,65 @@ export function useWorkbook(items: Item[], marginId: string) {
     for (const q of items) if (pending.has(q.id) && !(await ensure(q))) return false;
     return s.flush();
   }
-  function change(q: Item | undefined, area: Area, paper: Paper, remember = true) {
-    const d = q ? draft(q) : margin.value.draft;
-    if (remember) previous.value = [...previous.value.slice(-34), { item: q, area, paper: d[area] }];
-    d[area] = paper;
-    save(q);
+  function apply(edits: Edit[], remember = true) {
+    if (!edits.length) return;
+    const before: Edit[] = [];
+    const dirty = new Set<Item | undefined>();
+    for (const { item, area, paper } of edits) {
+      const d = item ? draft(item) : margin.value.draft;
+      before.push({ item, area, paper: d[area] });
+      d[area] = paper;
+      dirty.add(item);
+    }
+    if (remember) previous.value = [...previous.value.slice(-34), before];
+    dirty.forEach(save);
   }
-  function undo() {
-    const last = previous.value.at(-1);
-    if (!last) return;
-    previous.value = previous.value.slice(0, -1);
-    change(last.item, last.area, last.paper, false);
+  const undoIndex = (practice: boolean) =>
+    previous.value.findLastIndex((group) => !!group[0].item === practice);
+  function undo(practice: boolean) {
+    const i = undoIndex(practice);
+    if (i < 0) return;
+    const last = previous.value[i];
+    previous.value = previous.value.toSpliced(i, 1);
+    apply(last, false);
+  }
+  function expand(item: Item) {
+    const p = draft(item).main;
+    apply([{ item, area: "main", paper: { ...p, height: p.height + row } }]);
+  }
+  function write(parts: Piece[], line: Stroke) {
+    const y = line.points[0][1];
+    const part = parts.findLast((p) => p.top <= y) ?? parts[0];
+    const { item, top, start, offset } = part;
+    if (record(item)?.finished) return;
+    // 一笔跨过题干和下方空白时，整笔按演算区原点保存，允许负坐标。
+    const area = !offset && line.points.every(([, v]) => v < start) ? "annotation" : "main";
+    const stroke = translate(line, area === "annotation" ? -top : offset - start);
+    const p = draft(item)[area];
+    let height = p.height;
+    if (area === "main" && part.last && auto.value && y <= start + part.height + row) {
+      const bottom = stroke.points.reduce((m, [, v]) => Math.max(m, v), 0);
+      if (bottom > height - 20) height = Math.max(height + row, Math.ceil(bottom) + 24);
+    }
+    apply([{ item, area, paper: { ...p, height, selection: [], strokes: [...p.strokes, stroke] } }]);
+    return item;
+  }
+  function erase(parts: Piece[], removed: Set<string>) {
+    const edits: Edit[] = [];
+    for (const { item } of parts) {
+      if (record(item)?.finished) continue;
+      for (const area of ["annotation", "main"] as const) {
+        const p = draft(item)[area];
+        const strokes = p.strokes.filter((l) => !removed.has(l.id));
+        if (strokes.length !== p.strokes.length)
+          edits.push({
+            item,
+            area,
+            paper: { ...p, strokes, selection: p.selection.filter((id) => !removed.has(id)) },
+          });
+      }
+    }
+    apply(edits);
   }
   function answer(q: Item, value: string) {
     draft(q).answer = value;
@@ -98,7 +142,10 @@ export function useWorkbook(items: Item[], marginId: string) {
       const key = { id: x.id, help: x.attempt.help, revision: x.revision };
       const v = await s.run(type === "hint" ? { type, ...key } : { type, ...key, draft: x.draft, skip });
       if (!v?.sheet || v.conflict || s.reading?.margin !== marginId) return;
-      if (type === "submit") previous.value = previous.value.filter((e) => e.item?.id !== q.id);
+      if (type === "submit")
+        previous.value = previous.value
+          .map((group) => group.filter((e) => e.item?.id !== q.id))
+          .filter((group) => group.length);
       feedback.value = q;
     } finally {
       acting.value = false;
@@ -111,12 +158,15 @@ export function useWorkbook(items: Item[], marginId: string) {
     margin,
     record,
     pages,
-    previous,
+    canUndo: (practice: boolean) => undoIndex(practice) >= 0,
     pending,
     auto,
     feedback,
     current,
-    change,
+    apply,
+    expand,
+    write,
+    erase,
     undo,
     answer,
     act,
