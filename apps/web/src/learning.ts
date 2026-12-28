@@ -4,7 +4,7 @@ import { useStudy } from "./store";
 
 type RecordItem = Overview["history"][number];
 export const independent = (a: RecordItem) =>
-  !a.assisted && !a.checked && !a.uncertain && !a.seenBeforeSubmission && !a.skipped;
+  !a.openBook && !a.assisted && !a.checked && !a.uncertain && !a.seenBeforeSubmission && !a.skipped;
 export function resultLabel(a: RecordItem) {
   if (a.parked) return "查看草稿";
   if (!a.finished) return a.mode === "review" ? "继续复测" : "继续";
@@ -17,6 +17,7 @@ export function support(a: RecordItem) {
   if (a.uncertain) return "待再练";
   if (a.assisted) return "看过讲解";
   if (a.checked) return "核对过步骤";
+  if (a.openBook) return "随堂练习";
   if (a.finished && a.correct !== null) return "独立作答";
   return "";
 }

@@ -146,7 +146,7 @@ export function recordStep(
     revision: original
       ? (a.submittedRevision ?? sheet.revision)
       : sheet.revision,
-    independent: !a.assisted && !a.checked && !a.finished,
+    independent: !a.openBook && !a.assisted && !a.checked && !a.finished,
     ...note,
   });
   summarize(a);

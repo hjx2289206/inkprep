@@ -19,7 +19,7 @@ export type Profile = Pick<
 // 概览不携带原稿、提示和诊断原文。
 type SheetHeader = Pick<
   Sheet,
-  "id" | "revision" | "book" | "title" | "bookId" | "updated" | "source"
+  "id" | "revision" | "book" | "title" | "bookId" | "updated" | "source" | "margin"
 > & {
   attempt?: Omit<Attempt, "hints" | "feedback">;
 };
@@ -62,6 +62,7 @@ export const active = (s: State, item: string) =>
 export function lookup(s: State, id: string) {
   const x = s.sheets.find((x) => x.id === id);
   if (!x || !("draft" in x)) throw new Problem("无法访问这份记录", 403);
+  if (x.margin) lessonAttempts(s, x.margin);
   const a = x.attempt;
   if (
     (a && active(s, a.item) && active(s, a.item) !== x) ||
@@ -135,7 +136,10 @@ function start(s: State, act: Extract<Action, { type: "open" }>, now: number) {
     p = s.profile;
   const q = question(item);
   p.last = item;
-  delete p.reading;
+  if (mode === "book") {
+    lessonAttempts(s, item);
+    p.reading = item;
+  } else delete p.reading;
   const rounds = s.sheets.filter((x) => x.attempt?.item === item);
   const review = active(s, item);
   if (review) return review;
@@ -146,7 +150,10 @@ function start(s: State, act: Extract<Action, { type: "open" }>, now: number) {
     if (early && !early.finished) early.parked = true;
   } else {
     const prev = rounds.at(-1);
-    if (prev && !prev.attempt?.finished) return prev;
+    if (prev?.attempt && !prev.attempt.finished) {
+      if (mode === "book") prev.attempt.openBook = true;
+      return prev;
+    }
   }
   const id = randomUUID();
   const attempt: Attempt = {
@@ -161,6 +168,10 @@ function start(s: State, act: Extract<Action, { type: "open" }>, now: number) {
     feedback: [],
   };
   const sheet = { id, revision: 0, draft: empty(q.kind), copies: [], attempt };
+  if (mode === "book") {
+    attempt.openBook = true;
+    sheet.draft.main.height = 160;
+  }
   s.sheets.push(sheet);
   return sheet;
 }
@@ -190,7 +201,7 @@ export function lessonAttempts(s: State, item: string) {
     a && !a.finished && !a.parked && items.some((q) => q.id === a.item && q.topic === topic) ? [a] : [],
   );
   if (pending.some((a) => a.mode === "review")) throw new Problem("这部分正在复测，交卷后再看讲解。", 409);
-  return pending.filter((a) => !a.assisted);
+  return pending;
 }
 export function apply(
   s: State,
@@ -216,15 +227,16 @@ export function apply(
     arr.includes(name) ? arr.filter((x) => x !== name) : [...arr, name];
   switch (act.type) {
     case "lesson": {
-      const pending = lessonAttempts(s, act.item);
-      if (pending.some((a) => !act.confirmed.includes(a.id)))
-        throw new Problem("还有相关题目正在作答，请重新确认后再看。", 409);
-      for (const a of pending) {
-        a.assisted = true;
-        a.help++;
-      }
+      for (const a of lessonAttempts(s, act.item)) a.openBook = true;
       p.reading = act.item;
-      return {};
+      // 同节多道题共用正文批注。阅读和划线不产生作答轮次。
+      const topic = question(act.item).topic;
+      const margin = s.sheets.find((x) => x.margin && question(x.margin).topic === topic);
+      if (margin) return { id: margin.id };
+      const note: Sheet = { id: randomUUID(), margin: act.item, draft: empty(), revision: 0, copies: [] };
+      note.draft.main.height = 1040;
+      s.sheets.push(note);
+      return { id: note.id };
     }
     case "open":
       return { id: start(s, act, now).id };

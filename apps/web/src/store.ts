@@ -25,7 +25,7 @@ export const useStudy = defineStore("study", () => {
     guest = ref(""),
     overview = ref<Overview>(),
     sheet = ref<Sheet>();
-  const reading = ref<{ item: string; lesson: Lesson }>();
+  const reading = ref<{ item: string; lesson: Lesson; margin: string }>();
   const page = ref("今日"),
     notice = ref(""),
     busy = ref(false),
@@ -162,9 +162,11 @@ export const useStudy = defineStore("study", () => {
   function display(v: View, select = false) {
     if (v.overview.user !== user.value) return;
     overview.value = v.overview;
-    if (reading.value && topicAttempts(reading.value.item).some((a) => a.mode === "review" || !a.assisted))
+    if (reading.value && (select || topicAttempts(reading.value.item).some((a) => a.mode === "review"))) {
       reading.value = undefined;
+    }
     const a = sheet.value?.attempt;
+    if (a && v.overview.history.some((r) => r.id === a.id && r.openBook)) a.openBook = true;
     const item = a?.item ?? sheet.value?.source?.item;
     if (
       item &&
@@ -396,26 +398,11 @@ export const useStudy = defineStore("study", () => {
       notice.value = "这部分正在复测，交卷后再看讲解。";
       return;
     }
-    const confirmed = attempts.filter((a) => !a.assisted).map((a) => a.id);
-    if (
-      confirmed.length &&
-      !confirm(
-        "这个知识点还有 " + confirmed.length + " 道题正在作答。看完讲解，这些题会安排隔天再练。继续吗？",
-      )
-    )
-      return;
     const current = sheet.value?.id;
-    const v = await run({ type: "lesson", item: id, confirmed });
-    if (!v?.lesson || sheet.value?.id !== current) return;
-    const a = sheet.value?.attempt;
-    if (a && confirmed.includes(a.id)) {
-      const updated = v.overview.history.find((r) => r.id === current);
-      if (updated) {
-        a.help = updated.help;
-        a.assisted = updated.assisted;
-      }
-    }
-    reading.value = { item: id, lesson: v.lesson };
+    const v = await run({ type: "lesson", item: id });
+    if (!v?.lesson || !v.sheet || sheet.value?.id !== current) return;
+    for (const x of [v.sheet, ...(v.exercises ?? [])]) neighbors.value[x.id] = x;
+    reading.value = { item: id, lesson: v.lesson, margin: v.sheet.id };
   }
   async function history(id: string) {
     const o = overview.value!;

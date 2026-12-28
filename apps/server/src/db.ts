@@ -3,7 +3,7 @@ import postgres from "postgres";
 import { resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { Problem, question } from "./content";
-import { apply, lessonAttempts, lastReview, studyDay, view, type State, type Outcome } from "./study";
+import { apply, lessonAttempts, lookup, lastReview, studyDay, view, type State, type Outcome } from "./study";
 import type { Action, View } from "@inkprep/contracts";
 export const hash = (input: string) => createHash("sha256").update(input).digest("hex");
 export function connect(name = "inkprep_dev") {
@@ -127,7 +127,9 @@ export function output(s: State, now: number, id?: string, result?: Outcome, cmd
   const reply = view(s, now, result?.id ?? id);
   if (cmd?.action.type === "lesson") {
     // 旧操作重放时，仍要按当前复测与作答状态检查。
-    if (lessonAttempts(s, cmd.action.item).length) throw new Problem("请重新打开讲义", 409);
+    const current = lessonAttempts(s, cmd.action.item);
+    if (current.some((a) => !a.openBook)) throw new Problem("请重新打开讲义", 409);
+    reply.exercises = current.map((a) => lookup(s, a.id));
     reply.lesson = lessons[question(cmd.action.item).topic];
   }
   if (reply.sheet && result?.receipt) reply.sheet = { ...reply.sheet, receipt: result.receipt };
@@ -153,6 +155,9 @@ export function repository(sql: DB) {
       const selected = cmd && "id" in cmd.action ? cmd.action.id : id;
       const { s } = await load(tx, who, now, selected);
       if (!cmd) return output(s, now, id);
+      if (cmd.action.type === "lesson") {
+        for (const a of lessonAttempts(s, cmd.action.item)) await detail(tx, s, a.id);
+      }
       const owner = who.user;
       const [prior] = await tx`select fingerprint,outcome from events where owner=${owner} and op=${cmd.op}`;
       if (prior) {

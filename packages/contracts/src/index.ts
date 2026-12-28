@@ -81,6 +81,7 @@ export type Attempt = {
   item: string;
   round: number;
   mode: "practice" | "review";
+  openBook?: boolean;
   hints: (string | Hint)[];
   help: number;
   checked: boolean;
@@ -105,6 +106,7 @@ export type NoteSource = {
   revision: number;
 };
 export type Sheet = {
+  margin?: string;
   id: string;
   revision: number;
   draft: Draft;
@@ -152,6 +154,7 @@ export type Overview = {
 export type View = {
   overview: Overview;
   lesson?: Lesson;
+  exercises?: Sheet[];
   sheet?: Sheet;
   conflict?: boolean;
   request?: string;
@@ -165,9 +168,9 @@ export const actions = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("open"),
     item,
-    mode: z.enum(["practice", "review", "again"]),
+    mode: z.enum(["practice", "review", "again", "book"]),
   }),
-  z.object({ type: z.literal("lesson"), item, confirmed: z.array(id).max(10) }),
+  z.object({ type: z.literal("lesson"), item }),
   z.object({ type: z.literal("history"), id }),
   z.object({ type: z.literal("late"), id, after: id.optional() }),
   z.object({ type: z.literal("save"), ...ref, draft }),

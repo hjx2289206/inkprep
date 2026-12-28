@@ -442,40 +442,47 @@ test("确认已完成的保存不重新展示后来交卷的题目，也不推�
   );
 });
 
-test("先学后练不计帮助，中途看例题须确认，复测期间旧请求也不能打开讲义", async () => {
+test("书页批注独立保存，开卷看例题不计提示，独立复测封闭旧请求与书页", async () => {
   const send = await client();
   time = monday;
-  const read: Action = { type: "lesson", item, confirmed: [] };
+  const read: Action = { type: "lesson", item };
   const op = randomUUID();
   const first = await send(read, 200, op);
   assert.ok(first.lesson?.example.includes("9+x"));
   assert.equal(first.overview.history.length, 0);
-  assert.equal(first.overview.reading, item);
+  const note = first.sheet!;
+  note.draft.main.height += 10;
+  await send({ type: "save", id: note.id, revision: 0, draft: note.draft });
   const x = (await send(open)).sheet!;
-  assert.equal(x.attempt?.assisted, false);
-  await send(read, 409);
-  const access = await send({ ...read, confirmed: [x.id] });
-  assert.equal(access.overview.history[0].help, 1);
-  assert.equal(access.sheet, undefined);
-  await send(submit(x.id, "1/2", 1));
+  const access = await send(read);
+  assert.equal(access.sheet?.draft.main.height, 1050);
+  assert.equal(access.exercises![0].id, x.id);
+  assert.equal(access.overview.history[0].help, 0);
+  assert.equal(access.overview.history[0].openBook, true);
+  const right = await send(submit(x.id, "1/2"));
+  assert.equal(right.overview.due[item], undefined);
+  const retry = (await send({ ...open, mode: "book" })).sheet!;
+  assert.equal(retry.attempt?.openBook, true);
+  await send(submit(retry.id, "0"));
   time += day;
-  await send({ ...open, mode: "review" });
+  const review = (await send({ ...open, mode: "review" })).sheet!;
+  assert.ok(!review.attempt!.openBook);
   await send(read, 409, op);
-  await send({ ...read, confirmed: [x.id] }, 409);
-  assert.ok((await send({ type: "lesson", item: "seq.v1", confirmed: [] })).lesson);
+  await send(read, 409);
+  await send({ ...open, mode: "book" }, 409);
+  await send({ type: "save", id: note.id, revision: 1, draft: note.draft }, 409);
+  assert.ok((await send({ type: "lesson", item: "seq.v1" })).lesson);
 });
 
-test("同节新增一道在做题时，旧确认不生效，重新确认只影响该节", async () => {
+test("同节共享书页，翻书只改变本节未交的练习", async () => {
   const send = await client();
-  const one = { ...open, item: "sine.v1" };
-  const two = { ...open, item: "variant.v1" };
-  const first = (await send(one)).sheet!.id;
-  const second = (await send(two)).sheet!.id;
-  const lesson = { type: "lesson", item: one.item } as const;
-  await send({ ...lesson, confirmed: [first] }, 409);
-  assert.ok((await send(open)).overview.history.every((a) => !a.assisted));
-  await send({ ...lesson, confirmed: [first, second] });
-  assert.equal((await send(one)).sheet!.attempt!.help, 1);
-  assert.equal((await send(two)).sheet!.attempt!.help, 1);
-  assert.equal((await send(open)).sheet!.attempt!.help, 0);
+  const first = await send({ ...open, item: "sine.v1" });
+  await send({ ...open, item: "variant.v1" });
+  await send(open);
+  const read = await send({ type: "lesson", item: "sine.v1" });
+  const other = await send({ type: "lesson", item: "variant.v1" });
+  assert.equal(read.sheet?.id, other.sheet?.id);
+  assert.deepEqual(read.exercises!.map((x) => x.attempt?.openBook), [true, true]);
+  assert.equal(first.sheet!.attempt!.help, 0);
+  assert.ok(!(await send(open)).sheet!.attempt!.openBook);
 });
