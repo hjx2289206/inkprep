@@ -405,7 +405,7 @@ export const useStudy = defineStore("study", () => {
     for (const x of [v.sheet, ...(v.exercises ?? [])]) neighbors.value[x.id] = x;
     reading.value = { item: id, lesson: v.lesson, margin: v.sheet.id, practice };
   }
-  async function history(id: string) {
+  async function history(id: string, select = true) {
     const o = overview.value!;
     const a = o.history.find((x) => x.id === id);
     if (!a) return;
@@ -414,7 +414,7 @@ export const useStudy = defineStore("study", () => {
       !confirm("查看这份旧稿会影响本轮独立作答。待复测的题将从现在起再等 24 小时。继续查看？")
     )
       return;
-    return run({ type: "history", id }, true);
+    return run({ type: "history", id }, select);
   }
   // 只在学生主动打开已经加载的旧内容时记录。后台更新不计。
   async function reveal() {

@@ -160,6 +160,7 @@ function select(course: string) {
   color: var(--muted);
 }
 .volume {
+  --purple: #14625b;
   margin: 18px auto 26px;
   background: var(--paper);
   padding: 24px clamp(16px, 4vw, 54px) 36px;
@@ -168,6 +169,9 @@ function select(course: string) {
 .volume h2 {
   font: 700 clamp(21px, 3vw, 30px)/1.45 var(--serif);
   margin: 8px 0;
+}
+.dark .volume {
+  --purple: #86dace;
 }
 .subject {
   letter-spacing: 0.17em;

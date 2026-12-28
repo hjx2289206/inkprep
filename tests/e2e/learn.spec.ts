@@ -502,6 +502,16 @@ test("课程按节直达整页练习，页边跨题面一笔可擦除、撤销�
   await click(phone, "继续学习");
   await click(phone, "练习");
   await expect(phone.locator(".practice svg.surface path")).toHaveAttribute("d", full!);
+  await phone.getByLabel("第 1 题答案").fill("1/2");
+  await click(phone, "核对");
+  await expect(phone.getByRole("heading", { name: "答对了" })).toBeVisible();
+  await click(phone, "关闭讲解");
+  await click(phone, "合上讲义");
+  await click(phone, "继续学习");
+  await click(phone, "练习");
+  await expect(phone.locator(".practice svg.surface path")).toHaveCount(0);
+  await click(phone, "回看原稿");
+  await expect(phone.locator(".practice svg.surface path")).toHaveAttribute("d", full!);
   await phone.close();
 });
 test("按行加纸、多题回流，长稿换页后笔迹仍跟题", async ({ page: p }) => {
@@ -511,12 +521,12 @@ test("按行加纸、多题回流，长稿换页后笔迹仍跟题", async ({ pa
   await click(p, "练习");
   const first = p.locator(".practice").first();
   const second = first.locator(".problem").nth(1);
-  const before = await second.evaluate((el) => el.offsetTop);
+  const before = await second.evaluate((el) => (el as HTMLElement).offsetTop);
   await write(p, "练习纸 1", 772);
   const path = first.locator("svg.surface path");
   const old = await path.getAttribute("d");
   await write(p, "练习纸 1", 314);
-  await expect.poll(() => second.evaluate((el) => el.offsetTop)).toBe(before + 48);
+  await expect.poll(() => second.evaluate((el) => (el as HTMLElement).offsetTop)).toBe(before + 48);
   await expect(first.locator(".problem")).toHaveCount(3);
   await click(p, "撤销");
   await expect(path).toHaveAttribute("d", old!);

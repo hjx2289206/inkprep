@@ -40,6 +40,7 @@ const {
   record,
   pages,
   canUndo,
+  original,
   pending,
   auto,
   feedback,
@@ -351,9 +352,9 @@ onUnmounted(() => resize.disconnect());
         <template v-else>
           <section class="frame practice" v-for="(parts, n) in pages" :key="n" :style="frame">
             <div class="leaf">
-              <div class="running">
+              <div class="running practicing">
                 <span>1.{{ index + 1 }}　{{ q.topic }}</span>
-                <span>{{ index === topics.length - 1 && topics.length > 1 ? "章末练习" : "随堂练习" }}</span>
+                <span>{{ q.topic === "章末综合" ? "章末练习" : "课后练习" }}</span>
               </div>
               <div
                 class="problem"
@@ -374,7 +375,8 @@ onUnmounted(() => resize.disconnect());
                     <Lightbulb />
                     提示
                   </button>
-                  <button v-else class="plain right" @click="detail(t)">回看原稿</button>
+                  <button v-else-if="!sheet(t)" class="plain right" @click="original(t)">回看原稿</button>
+                  <small v-else class="right">已交卷</small>
                 </div>
                 <div v-if="!offset" class="typeset" :class="{ compact: draft(t).annotation.height === 160 }">
                   <h2>{{ t.title }}</h2>
@@ -415,10 +417,16 @@ onUnmounted(() => resize.disconnect());
                       {{ t.kind === "written" ? "交卷" : "核对" }}
                     </button>
                   </template>
-                  <button v-else-if="sheet(t)?.solution" class="plain right" @click="feedback = t">
-                    查看解法
-                    <ChevronRight />
-                  </button>
+                  <template v-else-if="sheet(t)?.solution">
+                    <span v-if="draft(t).answer && t.kind !== 'written'" class="picked">
+                      我的答案　{{ draft(t).answer }}
+                    </span>
+                    <button class="plain right" @click="detail(t)">订正</button>
+                    <button class="plain" @click="feedback = t">
+                      查看解法
+                      <ChevronRight />
+                    </button>
+                  </template>
                   <button v-else class="plain right" @click="detail(t)">
                     查看这次作答
                     <ChevronRight />
@@ -612,6 +620,15 @@ onUnmounted(() => resize.disconnect());
   font-size: 18px;
   font-weight: 600;
   color: var(--muted);
+}
+.running.practicing {
+  font: 600 25px var(--serif);
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--gold) 50%, transparent);
+}
+.running.practicing span:last-child {
+  font-size: 20px;
+  color: var(--gold);
 }
 .running span:last-child {
   color: var(--accent);

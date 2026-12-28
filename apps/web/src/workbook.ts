@@ -19,11 +19,17 @@ export function useWorkbook(items: Item[], marginId: string) {
   for (const q of items) fresh[q.id] = bookDraft(q.kind);
   const margin = computed(() => s.neighbors[marginId]);
   const record = (q: Item) => s.overview!.history.findLast((a) => a.item === q.id && !a.parked);
+  // 已交卷的原稿只在本次交卷或主动取回后显示，不沿用相邻练习的缓存。
+  const originals = reactive(new Map<string, Sheet>());
   function sheet(q: Item) {
     const a = record(q);
+    if (a?.finished) return originals.get(a.id);
     return a && (s.sheet?.id === a.id ? s.sheet : s.neighbors[a.id]);
   }
-  const draft = (q: Item) => pending.get(q.id) ?? sheet(q)?.draft ?? fresh[q.id];
+  const draft = (q: Item) => {
+    const x = sheet(q);
+    return pending.get(q.id) ?? x?.snapshot ?? x?.draft ?? fresh[q.id];
+  };
   const pages = computed(() => paginate(items, draft));
   const current = computed(() => feedback.value && sheet(feedback.value));
 
@@ -142,16 +148,26 @@ export function useWorkbook(items: Item[], marginId: string) {
       const key = { id: x.id, help: x.attempt.help, revision: x.revision };
       const v = await s.run(type === "hint" ? { type, ...key } : { type, ...key, draft: x.draft, skip });
       if (!v?.sheet || v.conflict || s.reading?.margin !== marginId) return;
-      if (type === "submit")
+      if (type === "submit") {
+        originals.set(x.id, v.sheet);
+        fresh[q.id] = bookDraft(q.kind);
         previous.value = previous.value
           .map((group) => group.filter((e) => e.item?.id !== q.id))
           .filter((group) => group.length);
+      }
       feedback.value = q;
     } finally {
       acting.value = false;
     }
   }
+  async function original(q: Item) {
+    const a = record(q);
+    if (!a?.finished || !(await saved())) return;
+    const v = await s.history(a.id, false);
+    if (v?.sheet?.id === a.id && s.reading?.margin === marginId) originals.set(a.id, v.sheet);
+  }
   return {
+    original,
     acting,
     draft,
     sheet,
