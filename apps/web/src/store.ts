@@ -59,7 +59,7 @@ export const useStudy = defineStore("study", () => {
     { queue } = drafts;
   const canKeep = computed(() => !publicDevice.value && drafts.secure.value);
   const status = computed(() => {
-    if (!queue.size) return guest.value ? "体验中" : "已保存";
+    if (!queue.size) return guest.value ? "" : "已保存";
     if (drafts.failed.size) return "暂存失败，请保留此页";
     if (!offline.value) return "保存中…";
     if (canKeep.value) return "草稿已暂存本机";

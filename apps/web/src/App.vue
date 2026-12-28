@@ -158,9 +158,8 @@ async function login() {
       <template v-if="!s.guest">
         <hr />
         <button class="stretch" type="button" @click="s.demo">体验样课</button>
-        <small>刷新或关闭后清除体验记录</small>
+        <small>样课进度仅在当前页面保留</small>
       </template>
-      <small v-else>登录或注册后，体验记录将清除。</small>
     </form>
   </div>
   <div class="overlay" v-if="s.switching && !s.verifying">

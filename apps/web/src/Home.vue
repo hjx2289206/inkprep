@@ -105,9 +105,7 @@ function select(course: string) {
     <template v-if="s.page === '我的'">
       <section class="card">
         <h3>{{ o.email || "游客体验" }}</h3>
-        <p>
-          {{ s.guest ? "刷新或关闭后清除体验记录" : "每天凌晨 4 点更新今日安排" }}
-        </p>
+        <p v-if="!s.guest">每天凌晨 4 点更新今日安排</p>
         <div class="row wrap">
           <button v-if="s.guest" @click="s.auth = '登录'">登录或注册</button>
           <button @click="s.go('进展')">学习进展</button>

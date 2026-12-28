@@ -304,10 +304,8 @@ test("游客离线后没有新修改，网络恢复能继续做题", async ({ pa
   await p.getByPlaceholder("填写整数或分数").fill("1/2");
   await click(p, "提交本题");
   await expect(p.getByText("答对了", { exact: true })).toBeVisible();
-  await expect(p.getByText("这次的复习安排只在体验期间保留。")).toBeVisible();
+  await expect(p.getByText(/体验期间|体验结束/)).toHaveCount(0);
   await click(p, "查看复习时间");
-  await expect(p.getByText("想隔天复测", { exact: false })).toBeVisible();
-  await click(p, "登录或注册");
-  await click(p, "返回体验");
+  await expect(p.getByText(/清除体验记录|想隔天复测/)).toHaveCount(0);
   await expect(button(p, "提前再练")).toBeVisible();
 });

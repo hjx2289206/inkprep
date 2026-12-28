@@ -542,9 +542,7 @@ onUnmounted(() => resize.disconnect());
             }}
           </h2>
           <MathText v-if="current?.solution" :text="current.solution" />
-          <p v-if="s.overview!.due[feedback.id]">
-            {{ s.guest ? "体验结束后，复习安排会清除。" : "已安排隔天复习。" }}
-          </p>
+          <p v-if="!s.guest && s.overview!.due[feedback.id]">已安排隔天复习。</p>
         </template>
         <template v-else>
           <h3>提示 {{ solution.hints.length }} / {{ feedback.hintCount }}</h3>
