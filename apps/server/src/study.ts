@@ -3,14 +3,7 @@ import { book, notebooks, page } from "./notebooks";
 import { diagnose, summarize } from "./steps";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual as same } from "node:util";
-import {
-  empty,
-  type Attempt,
-  type Sheet,
-  type Action,
-  type View,
-  type Overview,
-} from "@inkprep/contracts";
+import { empty, type Attempt, type Sheet, type Action, type View, type Overview } from "@inkprep/contracts";
 import { question, items, grade, Problem } from "./content";
 export const day = 86400000;
 export type Profile = Pick<
@@ -49,26 +42,16 @@ export function studyDay(time: number, zone: string) {
     hourCycle: "h23",
   }).format(time);
   const [date, hour] = fields.split(" ");
-  return Number(hour.slice(0, 2)) >= 4
-    ? date
-    : new Date(Date.parse(date) - day).toISOString().slice(0, 10);
+  return Number(hour.slice(0, 2)) >= 4 ? date : new Date(Date.parse(date) - day).toISOString().slice(0, 10);
 }
 export const active = (s: State, item: string) =>
-  s.sheets.find(
-    (x) =>
-      x.attempt?.item === item &&
-      !x.attempt.finished &&
-      x.attempt.mode === "review",
-  );
+  s.sheets.find((x) => x.attempt?.item === item && !x.attempt.finished && x.attempt.mode === "review");
 export function lookup(s: State, id: string) {
   const x = s.sheets.find((x) => x.id === id);
   if (!x || !("draft" in x)) throw new Problem("无法访问这份记录", 403);
   if (x.margin) lessonAttempts(s, x.margin);
   const a = x.attempt;
-  if (
-    (a && active(s, a.item) && active(s, a.item) !== x) ||
-    (x.source && active(s, x.source.item))
-  )
+  if ((a && active(s, a.item) && active(s, a.item) !== x) || (x.source && active(s, x.source.item)))
     throw new Problem("正在独立复测，请先继续复测或转为练习", 409);
   return x;
 }
@@ -83,8 +66,7 @@ export function view(s: State, time: number, id?: string): View {
     if (!x.attempt) return [];
     const review = inReview.get(x.attempt.item);
     if (review && review !== x.id) return [];
-    if (!("hints" in x.attempt))
-      return [{ ...x.attempt, revision: x.revision }];
+    if (!("hints" in x.attempt)) return [{ ...x.attempt, revision: x.revision }];
     const { hints, feedback, ...a } = x.attempt;
     return [{ ...a, revision: x.revision }];
   });
@@ -105,8 +87,7 @@ export function view(s: State, time: number, id?: string): View {
   for (const { attempt: a } of s.sheets) {
     if (!a?.finished) continue;
     completed.add(a.item);
-    if ((a.completedDay ?? studyDay(a.finished, zone)) === p.planDay)
-      todayDone.add(a.item);
+    if ((a.completedDay ?? studyDay(a.finished, zone)) === p.planDay) todayDone.add(a.item);
   }
   const overview = {
     ...p,
@@ -149,8 +130,7 @@ function start(s: State, act: Extract<Action, { type: "open" }>, now: number) {
     if (current) return current;
   }
   if (mode === "review") {
-    if (!p.due[item] || now < p.due[item])
-      throw new Problem("还没到复测时间", 409);
+    if (!p.due[item] || now < p.due[item]) throw new Problem("还没到复测时间", 409);
     const early = rounds.at(-1)?.attempt;
     if (early && !early.finished) early.parked = true;
   } else {
@@ -181,8 +161,7 @@ function start(s: State, act: Extract<Action, { type: "open" }>, now: number) {
   return sheet;
 }
 function storeCopy(x: Sheet, draft: Sheet["draft"]) {
-  if (!same(draft, x.draft) && !x.copies.some((c) => same(c, draft)))
-    x.copies.push(draft);
+  if (!same(draft, x.draft) && !x.copies.some((c) => same(c, draft))) x.copies.push(draft);
 }
 export type Outcome = {
   id?: string;
@@ -195,10 +174,7 @@ export type Outcome = {
 };
 export function lastReview(s: State, item: string) {
   return s.sheets.findLast(
-    (x) =>
-      x.attempt?.item === item &&
-      x.attempt.mode === "review" &&
-      x.attempt.finished,
+    (x) => x.attempt?.item === item && x.attempt.mode === "review" && x.attempt.finished,
   )?.attempt;
 }
 // 同题的复测卷单独保存，不能取代书上最后一次普通练习。
@@ -212,20 +188,13 @@ export function lessonAttempts(s: State, item: string) {
   }
   return [...current.values()];
 }
-export function apply(
-  s: State,
-  act: Action,
-  now: number,
-  receipt?: Outcome,
-): Outcome {
+export function apply(s: State, act: Action, now: number, receipt?: Outcome): Outcome {
   const p = s.profile;
-  const schedule = (item: string, base = now) =>
-    (p.due[item] = Math.max(p.due[item] || 0, base + day));
+  const schedule = (item: string, base = now) => (p.due[item] = Math.max(p.due[item] || 0, base + day));
   function viewed(item: string) {
     if (p.due[item]) schedule(item);
     const current = s.sheets.findLast(
-      (v) =>
-        v.attempt?.item === item && !v.attempt.finished && !v.attempt.parked,
+      (v) => v.attempt?.item === item && !v.attempt.finished && !v.attempt.parked,
     )?.attempt;
     if (current && !current.assisted) {
       current.assisted = true;
@@ -256,8 +225,7 @@ export function apply(
       return page(s, act, now);
     case "excerpt": {
       const x = lookup(s, act.id);
-      if (x.attempt?.finished && !receipt)
-        throw new Problem("请重新打开这份作答", 409);
+      if (x.attempt?.finished && !receipt) throw new Problem("请重新打开这份作答", 409);
       return page(s, act, now, x);
     }
     case "goal":
@@ -271,8 +239,7 @@ export function apply(
       return {};
     case "plan":
       question(act.item);
-      if (p.plan.includes(act.item) !== act.include)
-        p.plan = toggle(p.plan, act.item);
+      if (p.plan.includes(act.item) !== act.include) p.plan = toggle(p.plan, act.item);
       return {};
     case "dismiss":
       question(act.item);
@@ -284,8 +251,7 @@ export function apply(
       return {};
     case "late": {
       const seen = s.sheets.find((x) => x.id === act.id)?.attempt;
-      if (!seen?.finished && !seen?.parked)
-        throw new Problem("没有这份历史作答", 403);
+      if (!seen?.finished && !seen?.parked) throw new Problem("没有这份历史作答", 403);
       const item = seen.item;
       const review = active(s, item)?.attempt;
       if (review) {
@@ -295,19 +261,13 @@ export function apply(
       }
       const last = lastReview(s, item);
       // 认定交卷后的查看需要服务端的原稿打开记录，不使用设备自报的时间。
-      if (
-        last?.finished &&
-        last.round > seen.round &&
-        last.id !== receipt?.afterReview
-      ) {
+      if (last?.finished && last.round > seen.round && last.id !== receipt?.afterReview) {
         last.uncertain = true;
         schedule(item, Math.max(now, last.finished));
         return { revised: last.id };
       }
       if (p.due[item]) schedule(item);
-      const current = s.sheets.findLast(
-        (x) => x.attempt?.item === item,
-      )?.attempt;
+      const current = s.sheets.findLast((x) => x.attempt?.item === item)?.attempt;
       if (current && !current.finished && !current.assisted) {
         current.assisted = true;
         current.help++;
@@ -316,12 +276,7 @@ export function apply(
     }
   }
   const selected = s.sheets.find((v) => v.id === act.id);
-  if (
-    act.type === "save" &&
-    selected?.source &&
-    "draft" in selected &&
-    active(s, selected.source.item)
-  ) {
+  if (act.type === "save" && selected?.source && "draft" in selected && active(s, selected.source.item)) {
     storeCopy(selected, act.draft);
     return { conflict: true };
   }
@@ -335,8 +290,7 @@ export function apply(
   const x = lookup(s, act.id),
     a = x.attempt,
     id = x.id;
-  if (a?.parked && act.type !== "history")
-    throw new Problem("本次练习已保存在记录中", 409);
+  if (a?.parked && act.type !== "history") throw new Problem("本次练习已保存在记录中", 409);
   if (act.type === "save" || act.type === "submit") {
     const old =
       act.revision !== x.revision ||
@@ -349,8 +303,7 @@ export function apply(
     }
     if (act.type === "save") {
       if (x.book) x.updated = now;
-      if (a?.finished && x.draft.answer !== act.draft.answer)
-        throw new Problem("交卷后请在原稿上订正", 409);
+      if (a?.finished && x.draft.answer !== act.draft.answer) throw new Problem("交卷后请在原稿上订正", 409);
       x.draft = act.draft;
       x.revision++;
       return { id };
@@ -387,8 +340,7 @@ export function apply(
     return { id };
   }
   if (act.type === "resume") {
-    if (a.mode !== "review" || a.finished)
-      throw new Problem("本次复测已结束", 409);
+    if (a.mode !== "review" || a.finished) throw new Problem("本次复测已结束", 409);
     a.mode = "practice";
     a.help++;
     return { id };
@@ -413,8 +365,7 @@ export function apply(
     a.assisted = true;
     a.help++;
   } else {
-    if (act.skip && a.mode === "review")
-      throw new Problem("请先转为普通练习", 409);
+    if (act.skip && a.mode === "review") throw new Problem("请先转为普通练习", 409);
     a.correct = act.skip ? null : grade(q, act.draft);
     a.finished = now;
     a.completedDay = studyDay(now, s.zone);
@@ -426,10 +377,8 @@ export function apply(
     // 交卷后直接回到书写状态，不让上一次圈选遮住原来的笔色。
     for (const area of [x.draft.main, x.draft.annotation, x.draft.scratch]) area.selection = [];
     x.revision++;
-    if (act.skip || a.assisted || a.correct === false || a.seenBeforeSubmission)
-      schedule(a.item);
-    else if (a.mode === "review" && !a.checked && p.due[a.item] <= now)
-      delete p.due[a.item];
+    if (act.skip || a.assisted || a.correct === false || a.seenBeforeSubmission) schedule(a.item);
+    else if (a.mode === "review" && !a.checked && p.due[a.item] <= now) delete p.due[a.item];
     else if (a.mode === "review") a.uncertain = true;
   }
   return { id };
