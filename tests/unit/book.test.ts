@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { empty } from "../../packages/contracts/src";
-import { items } from "../../apps/server/src/content";
+import { samples } from "../../apps/server/src/content";
 import { paginate } from "../../apps/web/src/bookPages";
 
 test("前题加纸后整题换页，长稿续页坐标连贯，撤销后回流", () => {
-  const [a, b] = items;
+  const [a, b] = samples.items;
   const one = empty(a.kind),
     two = empty(b.kind);
   one.main.height = two.main.height = 160;
@@ -34,7 +34,7 @@ test("前题加纸后整题换页，长稿续页坐标连贯，撤销后回流",
 });
 
 test("续页加一行，开头仍在同一原稿坐标", () => {
-  const [item] = items;
+  const [item] = samples.items;
   const draft = empty(item.kind);
   draft.main.height = 804;
   const start = () => paginate([item], () => draft)[1][0].offset;

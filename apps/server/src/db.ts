@@ -1,8 +1,7 @@
-import { lessons } from "./lessons";
 import postgres from "postgres";
 import { resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
-import { Problem, question } from "./content";
+import { Problem, question, samples } from "./content";
 import { apply, lessonAttempts, lookup, lastReview, studyDay, view, type State, type Outcome } from "./study";
 import type { Action, Sheet, View } from "@inkprep/contracts";
 export const hash = (input: string) => createHash("sha256").update(input).digest("hex");
@@ -158,7 +157,7 @@ export function output(s: State, now: number, id?: string, result?: Outcome, cmd
       const x = lookup(s, a.id);
       return a.finished ? practiceDraft(x, cmd.op) : x;
     });
-    reply.lesson = lessons[question(cmd.action.item).topic];
+    reply.lesson = (s.catalog ?? samples).lessons.get(question(s, cmd.action.item).sectionId);
   }
   if (reply.sheet && result?.receipt)
     reply.sheet = result.annotations

@@ -44,12 +44,14 @@ function deny(): never {
 function validate(s: State, locked: boolean, p: Permission, engines: Engines) {
   const x = lookup(s, p.id),
     a = x.attempt;
+  if (!a || question(s, a.item).private) deny();
   if (locked || a?.parked || !s.profile.ai || (a?.mode === "review" && !a.finished)) deny();
   const engine = engines.tutor;
   if (!engine || engine.label !== p.provider) deny();
   if (p.purpose === "tutor") {
     if (!a?.finished || p.content !== "question" || p.scope !== "once") deny();
-  } else if (!a || a.finished || question(a.item).kind !== "written" || p.content !== "confirmedText") deny();
+  } else if (!a || a.finished || question(s, a.item).kind !== "written" || p.content !== "confirmedText")
+    deny();
   return { x, engine };
 }
 
@@ -66,7 +68,7 @@ function payload(s: State, locked: boolean, p: Permission, input: ModelRequest, 
     deny();
   const a = x.attempt;
   if (input.purpose === "tutor") {
-    const q = question(a!.item);
+    const q = question(s, a!.item);
     const prompt = "仅解释本次已提交的数学题，不解答其他题。题目 " + q.formula + "。参考解法 " + q.solution;
     return {
       engine,
@@ -87,7 +89,7 @@ function payload(s: State, locked: boolean, p: Permission, input: ModelRequest, 
     deny();
   const prompt =
     "核对题目 " +
-    question(a!.item).formula +
+    question(s, a!.item).formula +
     " 的一个推导步骤。只输出一个标签：OK（该步正确）、ERROR（该步有误）、UNKNOWN（条件不足）。不推断未写步骤。";
   return {
     engine,

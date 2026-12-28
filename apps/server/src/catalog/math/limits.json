@@ -1,0 +1,437 @@
+{
+  "subject": {
+    "id": "math",
+    "title": "数学"
+  },
+  "source": {
+    "id": "sample",
+    "title": "InkPrep 样课"
+  },
+  "course": {
+    "id": "calculus",
+    "title": "高等数学"
+  },
+  "chapter": {
+    "id": "limits",
+    "title": "函数极限",
+    "number": 1,
+    "heading": "函数与极限"
+  },
+  "revision": 1,
+  "verified": true,
+  "sections": [
+    {
+      "id": "point",
+      "title": "函数在一点的极限",
+      "lesson": {
+        "title": "靠近一个点时，函数值往哪走？",
+        "idea": "沿着直线 $y=x+1$ 从两边靠近 $x=1$。在 $0.9$ 和 $1.1$ 处，函数值分别是 $1.9$ 和 $2.1$。再靠近一点，它们变成 $1.99$ 和 $2.01$。两边都在靠近 $2$。",
+        "figure": "limit",
+        "rule": "极限看的是附近的变化。就算把 $f(1)$ 改成 $4$，只要其余的点不动，极限就不会变。如果左右两边趋向不同的数，双侧极限就不存在。",
+        "example": "求 $\\displaystyle\\lim_{x\\to0}\\frac{\\sqrt{9+x}-3}{x}$。",
+        "steps": [
+          "直接代入，分子、分母都变成 $0$。这还不能决定极限。我们需要找出分子里藏着的因子 $x$。",
+          "把减号变成加号，得到配对的因式。利用平方差，根号就消掉了。\n$$(\\sqrt{9+x}-3)(\\sqrt{9+x}+3)=x$$",
+          "分母也要乘同一个因式。因为只看零附近的非零点，可以约去 $x$。\n$$\\frac{x}{x(\\sqrt{9+x}+3)}=\\frac{1}{\\sqrt{9+x}+3}$$\n现在分母趋近于 $6$，所以极限是 $\\frac{1}{6}$。"
+        ],
+        "check": "能直接把零代进约分前的式子吗？",
+        "answer": "不能。原式在零处分母为零。约分后的式子在零附近与它相等，而且可以直接代入求极限。"
+      }
+    },
+    {
+      "id": "algebra",
+      "title": "代数式的极限",
+      "lesson": {
+        "title": "分母趋近于零时，先找共同因子",
+        "idea": "比较两个式子，先看能不能把分母中趋于零的因子完整地约去。加减号两边的单独一项不能直接约掉。",
+        "rule": "平方差把两个平方的差变成乘积。\n$$a^2-b^2=(a-b)(a+b)$$\n在极限点以外，两式只要在附近相等，极限就相同。",
+        "example": "求 $\\displaystyle\\lim_{x\\to3}\\frac{x^2-9}{x-3}$。",
+        "steps": [
+          "先把 $9$ 写成 $3^2$，再分解分子。\n$$x^2-9=(x-3)(x+3)$$",
+          "当 $x\\ne3$ 时，分子和分母可以同时除以 $x-3$。\n$$\\frac{(x-3)(x+3)}{x-3}=x+3$$",
+          "右边是连续函数。让 $x$ 趋近于 $3$，得到 $3+3=6$。"
+        ],
+        "check": "原式在 3 处没有定义，为什么还有极限？",
+        "answer": "只需考察 $3$ 附近的点。去掉 $x=3$ 这一点，图像就在直线 $y=x+3$ 上。"
+      }
+    },
+    {
+      "id": "trig",
+      "title": "三角函数的极限",
+      "lesson": {
+        "title": "让正弦里的角和分母一致",
+        "idea": "用弧度量角。取 $t=0.1$，$\\sin t$ 约为 $0.09983$。取 $t=0.01$，$\\sin t$ 约为 $0.0099998$。小角度时，两者的比值越来越接近 $1$。",
+        "rule": "第一个重要极限\n$$\\lim_{t\\to0}\\frac{\\sin t}{t}=1$$\n这里的 $t$ 可以是一整个式子，但它要趋于零，而且分母必须和正弦里的角相同。",
+        "example": "求 $\\displaystyle\\lim_{x\\to0}\\frac{\\sin(4x)}{2x}$。",
+        "steps": [
+          "把 $4x$ 看成一个整体，记作 $t$。原来的分母 $2x$ 就是 $t/2$。",
+          "除以 $t/2$ 相当于乘 $2/t$，于是\n$$\\frac{\\sin t}{t/2}=2\\cdot\\frac{\\sin t}{t}.$$",
+          "当 $t\\to0$ 时，分式趋近于 $1$，所以极限是 $2$。"
+        ],
+        "check": "如果分母再乘 2，结果怎样变化？",
+        "answer": "结果减半。分母变成 $4x$，刚好与正弦里的角相同，极限为 $1$。"
+      }
+    },
+    {
+      "id": "definition",
+      "title": "极限的定义",
+      "lesson": {
+        "title": "把“足够近”写成一个不等式",
+        "idea": "先指定函数值能偏离目标多远，记作 $\\varepsilon$。再找一个输入范围 $\\delta$，保证这整个范围里的函数值都满足要求。",
+        "rule": "任意给定 $\\varepsilon>0$，若都能找到 $\\delta>0$，使得\n$$0<|x-a|<\\delta\\implies |f(x)-L|<\\varepsilon,$$\n那么 $x$ 趋近于 $a$ 时，函数的极限就是 $L$。",
+        "example": "用定义证明 $\\displaystyle\\lim_{x\\to2}(3x-1)=5$。",
+        "steps": [
+          "把目标误差写成输入距离的倍数。\n$$|(3x-1)-5|=3|x-2|$$",
+          "要让三倍的距离小于 $\\varepsilon$，只需距离小于 $\\varepsilon/3$。取 $\\delta=\\varepsilon/3$。",
+          "若 $0<|x-2|<\\delta$，就有\n$$3|x-2|<3\\delta=\\varepsilon.$$\n对任意正的误差要求都能这样做，证明完成。"
+        ],
+        "check": "改取 $\\delta=\\varepsilon/6$ 还成立吗？",
+        "answer": "成立。范围更小，误差小于 $\\varepsilon/2$，自然也小于 $\\varepsilon$。"
+      }
+    },
+    {
+      "id": "piecewise",
+      "title": "分段函数的连续性",
+      "lesson": {
+        "title": "接缝在哪里？",
+        "idea": "函数的定义域决定了哪些输入有意义。分段函数在不同区间使用不同的表达式。要在分界点 $a$ 连续，先看 $f(a)$ 是否有定义，再比较两侧靠近时的值。",
+        "rule": "在定义域的内点，连续等价于三个量相等。\n$$\\lim_{x\\to a^-} f(x)=\\lim_{x\\to a^+} f(x)=f(a)$$\n若两侧极限相等且有限，只差点上的取值，重新定义这个值就能补上缺口。",
+        "example": "设 $x<2$ 时 $f(x)=x+1$，$x\\ge2$ 时 $f(x)=kx-1$。求使函数连续的 $k$。",
+        "steps": [
+          "从左侧接近，使用第一段，得到左极限 $2+1=3$。",
+          "从右侧接近，使用第二段。右极限和函数值都等于 $2k-1$。",
+          "接上两段直线，只需让两个高度相等。\n$$2k-1=3\\implies k=2$$"
+        ],
+        "check": "两侧极限不同时，只改分界点的取值有用吗？",
+        "answer": "没有。单点的取值不会改变左右极限。"
+      }
+    },
+    {
+      "id": "convergence",
+      "title": "数列的收敛",
+      "lesson": {
+        "title": "把越来越小的误差分离出来",
+        "idea": "数列的下标只取正整数。只要对每个正的容许误差，后面的项都能落在目标值附近且不再跑出去，数列就收敛到这个值。",
+        "rule": "若 $b_n\\le a_n\\le c_n$ 从某项起成立，并且两边都趋于 $L$，夹在中间的数列也趋于 $L$。遇到振荡项，可以先找它的上下界。",
+        "example": "求 $\\displaystyle\\lim_{n\\to\\infty}\\frac{3n+\\sin n}{2n+1}$。",
+        "steps": [
+          "同除以 $n$，将增长项与振荡项分离。\n$$\\frac{3n+\\sin n}{2n+1}=\\frac{3+\\sin n/n}{2+1/n}$$",
+          "因为 $|\\sin n|\\le1$，所以 $|\\sin n/n|\\le1/n$。误差被压到零。",
+          "分母趋近 $2$，可以分别取极限，得到 $3/2$。"
+        ],
+        "check": "分子中有振荡项，数列就一定发散吗？",
+        "answer": "不一定。振荡的幅度趋近零时，这一项也趋近零。"
+      }
+    },
+    {
+      "id": "squeeze",
+      "title": "夹逼准则与取整",
+      "lesson": {
+        "title": "取整究竟丢掉了多少？",
+        "idea": "向下取整 $\\lfloor u\\rfloor$ 表示不超过 $u$ 的最大整数。比如 $\\lfloor 3.8\\rfloor=3$，$\\lfloor-1.2\\rfloor=-2$。取整会丢掉不足一个单位的量。",
+        "rule": "先用两条简单的曲线夹住阶梯形的函数。\n$$u-1<\\lfloor u\\rfloor\\le u$$\n若上下界趋向同一个数，中间的量也只能趋向这个数。这就是夹逼准则。",
+        "example": "求 $\\displaystyle\\lim_{x\\to0^+} x\\left\\lfloor\\frac1x\\right\\rfloor$。",
+        "steps": [
+          "当 $x$ 从右边趋近零时，$1/x$ 越来越大。先保留取整造成的误差。\n$$\\frac1x-1<\\left\\lfloor\\frac1x\\right\\rfloor\\le\\frac1x$$",
+          "因为 $x>0$，同乘 $x$ 后不等号方向不变。\n$$1-x<x\\left\\lfloor\\frac1x\\right\\rfloor\\le1$$",
+          "上界始终为 $1$，下界也趋于 $1$。两边的差只有 $x$，所以原极限为 $1$。"
+        ],
+        "check": "从左侧靠近时会怎样？",
+        "answer": "此时 $x<0$，乘以 $x$ 要把不等号反向。两端仍然趋于 $1$。"
+      }
+    },
+    {
+      "id": "summary",
+      "title": "章末综合",
+      "lesson": {
+        "title": "先辨认形式，再选择方法",
+        "idea": "先检查定义域与趋近方向。分母的极限非零时可直接用商的极限法则。遇到 $0/0$ 型，找出决定分子、分母变化快慢的因子。",
+        "rule": "多项式优先分解，根式差尝试有理化，正弦项配出角与分母相同的比值。如果涉及分段或绝对值，分别核对左右极限。",
+        "example": "求 $\\displaystyle\\lim_{x\\to0}\\frac{\\sqrt{1+2x}-1}{\\sin(3x)}$。",
+        "steps": [
+          "分子有理化后，原式变为\n$$\\frac{2x}{(\\sqrt{1+2x}+1)\\sin(3x)}$$",
+          "给正弦配出对应的角。把常数放在另一因式中。\n$$\\frac{3x}{\\sin(3x)}\\cdot\\frac{2}{3(\\sqrt{1+2x}+1)}$$",
+          "两个因式分别趋于 $1$ 和 $1/3$，所以极限为 $1/3$。"
+        ],
+        "check": "什么时候可以直接对分式上下分别取极限？",
+        "answer": "分子和分母各自有有限极限，且分母的极限不为零时。"
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "root.v1",
+      "section": "point",
+      "title": "求下列极限",
+      "formula": "\\lim_{x\\to0}\\frac{\\sqrt{1+x}-1}{x}",
+      "kind": "fraction",
+      "key": "1/2",
+      "steps": [
+        {
+          "text": "分子和分母都趋近于零。先想办法消去分子里的根号。",
+          "formula": "\\sqrt{1+x}-1\\to0,\\quad x\\to0"
+        },
+        {
+          "text": "用平方差公式。给分子配一个只差正负号的因式。",
+          "formula": "(a-b)(a+b)=a^2-b^2"
+        },
+        {
+          "text": "分子和分母同乘这个因式。约去公因子，再看分母趋向哪个数。",
+          "formula": "\\frac{x}{x(\\sqrt{1+x}+1)}"
+        }
+      ],
+      "solution": "分子是两个数的差。分子分母同乘 $\\sqrt{1+x}+1$，分子的根号就能消掉。\n$$(\\sqrt{1+x})^2-1^2=x$$\n求极限时只看零附近、$x\\ne0$ 的点，所以可以约去 $x$。\n$$\\frac{x}{x(\\sqrt{1+x}+1)}=\\frac{1}{\\sqrt{1+x}+1}$$\n分母趋近于 $2$，因此极限是 $\\frac{1}{2}$。"
+    },
+    {
+      "id": "factor.v1",
+      "section": "algebra",
+      "title": "选择极限值",
+      "formula": "\\lim_{x\\to2}\\frac{x^2-4}{x-2}",
+      "kind": "choice",
+      "options": ["0", "2", "4", "不存在"],
+      "key": "C",
+      "steps": [
+        {
+          "text": "分子是两个平方的差，先分解因式。",
+          "formula": "a^2-b^2=(a-b)(a+b)"
+        },
+        {
+          "text": "在趋近的过程中，分母不为零。看看分子、分母里相同的因子。",
+          "formula": "\\frac{(x-2)(x+2)}{x-2}"
+        }
+      ],
+      "solution": "把分子写成平方差，再分解。\n$$x^2-4=(x-2)(x+2)$$\n当 $x\\ne2$ 时，可以约去 $x-2$。\n$$\\frac{(x-2)(x+2)}{x-2}=x+2$$\n当 $x\\to2$ 时，$x+2\\to4$，所以选 C。"
+    },
+    {
+      "id": "sine.v1",
+      "section": "trig",
+      "title": "求极限并写出推导过程",
+      "formula": "\\lim_{x\\to0}\\frac{\\sin(3x)}{x}",
+      "kind": "written",
+      "steps": [
+        {
+          "text": "基本极限要求正弦里的角与分母相同。",
+          "formula": "\\lim_{t\\to0}\\frac{\\sin t}{t}=1"
+        },
+        {
+          "text": "把分母变成原来的三倍，前面还要乘多少才能保持等式成立？",
+          "formula": "\\frac{\\sin(3x)}{x}=\\square\\cdot\\frac{\\sin(3x)}{3x}"
+        }
+      ],
+      "solution": "令 $t=3x$。当 $x\\to0$ 时，$t\\to0$。把分母换成 $t$ 后，原分母其实是 $t/3$。\n$$\\frac{\\sin t}{t/3}=3\\cdot\\frac{\\sin t}{t}$$\n右边的分式趋近于 $1$，外面的倍数仍然保留。\n$$3\\cdot1=3$$"
+    },
+    {
+      "id": "variant.v1",
+      "section": "trig",
+      "title": "求下列极限",
+      "formula": "\\lim_{x\\to0}\\frac{\\sin(5x)}{x}",
+      "kind": "integer",
+      "key": "5",
+      "steps": [
+        {
+          "text": "让分母和正弦里的角一致。换元后，原来的分母是多少？",
+          "formula": "t=5x,\\quad x=\\frac{t}{5}"
+        }
+      ],
+      "solution": "分子分母同时乘 $5$，让正弦里的角与分母一致。\n$$\\frac{\\sin(5x)}{x}=5\\cdot\\frac{\\sin(5x)}{5x}$$\n当 $5x\\to0$ 时，右侧分式趋近于 $1$，所以极限为 $5$。"
+    },
+    {
+      "id": "proof.v1",
+      "section": "definition",
+      "title": "用极限的定义证明",
+      "formula": "\\lim_{x\\to1}(2x+1)=3",
+      "kind": "written",
+      "steps": [
+        {
+          "text": "先写出函数值与目标值之间的距离，提取公因子。",
+          "formula": "|(2x+1)-3|=|2x-2|"
+        },
+        {
+          "text": "让这个距离小于给定的误差。自变量的距离要限制在多大范围内？",
+          "formula": "2|x-1|<\\varepsilon"
+        }
+      ],
+      "solution": "先算出函数值的误差等于自变量距离的两倍。\n$$|(2x+1)-3|=2|x-1|$$\n任取 $\\varepsilon>0$，令 $\\delta=\\varepsilon/2$。当 $0<|x-1|<\\delta$ 时，\n$$2|x-1|<2\\delta=\\varepsilon.$$\n这对任意正误差都成立，故所求极限为 $3$。"
+    },
+    {
+      "id": "near.v1",
+      "section": "point",
+      "title": "当 x 趋近于 2 时，求函数的极限",
+      "formula": "f(x)=\\begin{cases}3x-1,&x\\ne 2,\\\\0,&x=2.\\end{cases}",
+      "kind": "integer",
+      "key": "5",
+      "steps": [
+        {
+          "text": "沿着两侧靠近时，用的是哪一行？",
+          "formula": "0<|x-2|\\implies x\\ne 2"
+        }
+      ],
+      "solution": "去掉 $x=2$ 这一点，附近的值都在直线上。左右极限相同。\n$$\\lim_{x\\to 2}f(x)=3\\times2-1=5$$"
+    },
+    {
+      "id": "rational.v1",
+      "section": "point",
+      "title": "求极限",
+      "formula": "\\lim_{x\\to 0}\\frac{\\sqrt{4+3x}-2}{x}",
+      "kind": "fraction",
+      "key": "3/4",
+      "steps": [
+        {
+          "text": "先确定乘上共轭式后分子剩下多少。",
+          "formula": "(\\sqrt{4+3x}-2)(\\sqrt{4+3x}+2)=3x"
+        }
+      ],
+      "solution": "分子、分母同乘共轭式并约去 $x$。分子中的系数 $3$ 要保留。\n$$\\lim_{x\\to0}\\frac{3}{\\sqrt{4+3x}+2}=\\frac34$$"
+    },
+    {
+      "id": "reverse.v1",
+      "section": "algebra",
+      "title": "求极限，注意分母的符号",
+      "formula": "\\lim_{x\\to4}\\frac{x^2-16}{4-x}",
+      "kind": "integer",
+      "key": "-8",
+      "steps": [
+        {
+          "text": "把分母改写成和分子里的因子相同的顺序。",
+          "formula": "4-x=-(x-4)"
+        }
+      ],
+      "solution": "当 $x\\ne4$ 时，分子可以拆成两个一次因式。\n$$\\frac{(x-4)(x+4)}{-(x-4)}=-(x+4)\\to -8$$"
+    },
+    {
+      "id": "delta.v1",
+      "section": "definition",
+      "title": "若要求函数值的误差小于 0.12，求最大允许的 δ",
+      "formula": "0<|x-2|<\\delta\\implies|4x-8|<0.12",
+      "kind": "fraction",
+      "key": "3/100",
+      "steps": [
+        {
+          "text": "误差是自变量距离的几倍？请用分数作答。",
+          "formula": "|4x-8|=4|x-2|"
+        }
+      ],
+      "solution": "将误差上界除以 $4$。若再增大范围，取 $|x-2|=0.03$ 就会违反要求。\n$$\\delta_{\\max}=\\frac{0.12}{4}=\\frac{3}{100}$$"
+    },
+    {
+      "id": "join.v1",
+      "section": "piecewise",
+      "title": "若函数在 x = 1 处连续，求 a",
+      "formula": "f(x)=\\begin{cases}2x+3,&x<1,\\\\ax-2,&x\\ge1.\\end{cases}",
+      "kind": "integer",
+      "key": "7",
+      "steps": [
+        {
+          "text": "左侧靠近时，函数值趋向多少？",
+          "formula": "\\lim_{x\\to1^-}f(x)=2+3"
+        }
+      ],
+      "solution": "右极限与函数值均为 $a-2$。连续要求两侧极限等于该值。\n$$a-2=5\\implies a=7$$"
+    },
+    {
+      "id": "hole.v1",
+      "section": "piecewise",
+      "title": "在 x = 3 处补什么值才能让函数连续？",
+      "formula": "f(x)=\\frac{x^2+x-12}{x-3}\\quad(x\\ne3)",
+      "kind": "integer",
+      "key": "7",
+      "steps": [
+        {
+          "text": "把分子分解为两个一次因式。",
+          "formula": "x^2+x-12=(x-3)(x+4)"
+        }
+      ],
+      "solution": "在 $3$ 附近除去 $3$ 后，函数与直线 $y=x+4$ 一致。\n$$f(3)=\\lim_{x\\to3}(x+4)=7$$"
+    },
+    {
+      "id": "highest.v1",
+      "section": "convergence",
+      "title": "求数列极限",
+      "formula": "\\lim_{n\\to\\infty}\\frac{5n^2+n-2}{3n^2+4}",
+      "kind": "fraction",
+      "key": "5/3",
+      "steps": [
+        {
+          "text": "分子分母同除以分母的最高次幂。",
+          "formula": "\\frac{5+1/n-2/n^2}{3+4/n^2}"
+        }
+      ],
+      "solution": "含 $1/n$ 或 $1/n^2$ 的项均趋于零。\n$$\\lim_{n\\to\\infty}\\frac{5+1/n-2/n^2}{3+4/n^2}=\\frac53$$"
+    },
+    {
+      "id": "bound.v1",
+      "section": "convergence",
+      "title": "求极限，考虑奇偶项的取值范围",
+      "formula": "\\lim_{n\\to\\infty}\\frac{2n+(-1)^n}{n}",
+      "kind": "integer",
+      "key": "2",
+      "steps": [
+        {
+          "text": "将上下界都除以正数 n。",
+          "formula": "-1\\le(-1)^n\\le1"
+        }
+      ],
+      "solution": "上下界的极限相同，由夹逼准则可得原极限为 $2$。\n$$2-\\frac1n\\le 2+\\frac{(-1)^n}{n}\\le2+\\frac1n$$"
+    },
+    {
+      "id": "combine.v1",
+      "section": "summary",
+      "title": "求极限",
+      "formula": "\\lim_{x\\to 0}\\frac{\\sin(2x)}{\\sqrt{1+3x}-1}",
+      "kind": "fraction",
+      "key": "4/3",
+      "steps": [
+        {
+          "text": "先有理化分母，保留正弦与角的比值。",
+          "formula": "(\\sqrt{1+3x}-1)(\\sqrt{1+3x}+1)=3x"
+        }
+      ],
+      "solution": "分母有理化后拆成两部分。第一部分由重要极限可知趋于 $1$。\n$$\\frac{\\sin(2x)}{2x}\\cdot\\frac{2(\\sqrt{1+3x}+1)}{3}\\to\\frac43$$"
+    },
+    {
+      "id": "patch.v1",
+      "section": "summary",
+      "title": "使函数在原点连续，求 b",
+      "formula": "f(x)=\\begin{cases}\\frac{\\sin(6x)}{3x},&x\\ne0,\\\\b+3,&x=0.\\end{cases}",
+      "kind": "integer",
+      "key": "-1",
+      "steps": [
+        {
+          "text": "先求非零点趋近原点时的极限。",
+          "formula": "\\frac{\\sin(6x)}{3x}=2\\frac{\\sin(6x)}{6x}"
+        }
+      ],
+      "solution": "两侧极限都为 $2$，令原点的函数值等于这个极限。\n$$b+3=2\\implies b=-1$$"
+    },
+    {
+      "id": "floor.right.v1",
+      "section": "squeeze",
+      "title": "求右极限",
+      "formula": "\\lim_{x\\to 0^+} x\\left\\lfloor \\frac{3}{2x}\\right\\rfloor",
+      "kind": "fraction",
+      "key": "3/2",
+      "steps": [
+        {
+          "text": "把取整放回两个相距一个单位的数之间。",
+          "formula": "u-1<\\lfloor u\\rfloor\\le u"
+        }
+      ],
+      "solution": "当 $x>0$ 时，不等式各项同乘 $x$，方向不变。\n$$\\frac32-x<x\\left\\lfloor\\frac{3}{2x}\\right\\rfloor\\le\\frac32$$\n上下界都趋于 $3/2$，由夹逼准则得到极限 $3/2$。"
+    },
+    {
+      "id": "floor.left.v1",
+      "section": "squeeze",
+      "title": "求左极限",
+      "formula": "\\lim_{x\\to 0^-} x\\left\\lfloor \\frac{2}{x}\\right\\rfloor",
+      "kind": "integer",
+      "key": "2",
+      "steps": [
+        {
+          "text": "乘负数时，不等号方向会怎样变？",
+          "formula": "x<0,\\quad \\frac2x-1<\\left\\lfloor\\frac2x\\right\\rfloor\\le\\frac2x"
+        }
+      ],
+      "solution": "从左侧趋近，乘以负数 $x$ 交换上下界。\n$$2\\le x\\left\\lfloor\\frac2x\\right\\rfloor<2-x$$\n两端都趋于 $2$，所求极限为 $2$。"
+    }
+  ]
+}

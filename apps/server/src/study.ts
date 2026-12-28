@@ -4,7 +4,7 @@ import { diagnose, summarize } from "./steps";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual as same } from "node:util";
 import { empty, type Attempt, type Sheet, type Action, type View, type Overview } from "@inkprep/contracts";
-import { question, items, grade, Problem } from "./content";
+import { question, samples, type Catalog, grade, Problem } from "./content";
 export const day = 86400000;
 export type Profile = Pick<
   Overview,
@@ -18,6 +18,7 @@ type SheetHeader = Pick<
   attempt?: Omit<Attempt, "hints" | "feedback">;
 };
 export type State = {
+  catalog?: Catalog;
   user: string;
   email: string;
   zone: string;
@@ -26,7 +27,7 @@ export type State = {
 };
 export const initial = (): Profile => ({
   goals: [],
-  last: items[0].id,
+  last: samples.items[0].id,
   due: {},
   flags: {},
   minutes: 30,
@@ -96,7 +97,7 @@ export function view(s: State, time: number, id?: string): View {
     user,
     email,
     zone,
-    items,
+    items: (s.catalog ?? samples).items,
     now: time,
     history,
     pages,
@@ -108,7 +109,7 @@ export function view(s: State, time: number, id?: string): View {
       overview,
       sheet: {
         ...sheet,
-        solution: question(sheet.attempt.item).solution,
+        solution: question(s, sheet.attempt.item).solution,
       },
     };
   return { overview, sheet };
@@ -116,7 +117,7 @@ export function view(s: State, time: number, id?: string): View {
 function start(s: State, act: Extract<Action, { type: "open" }>, now: number) {
   const { item, mode } = act,
     p = s.profile;
-  const q = question(item);
+  const q = question(s, item);
   p.last = item;
   if (mode === "book") {
     lessonAttempts(s, item);
@@ -179,10 +180,10 @@ export function lastReview(s: State, item: string) {
 }
 // 同题的复测卷单独保存，不能取代书上最后一次普通练习。
 export function lessonAttempts(s: State, item: string) {
-  const topic = question(item).topic;
+  const section = question(s, item).sectionId;
   const current = new Map<string, NonNullable<SheetHeader["attempt"]>>();
   for (const { attempt: a } of s.sheets) {
-    if (!a || a.parked || question(a.item).topic !== topic) continue;
+    if (!a || a.parked || question(s, a.item).sectionId !== section) continue;
     if (a.mode === "practice") current.set(a.item, a);
     else if (!a.finished) throw new Problem("这部分正在复测，交卷后再看讲解。", 409);
   }
@@ -208,8 +209,8 @@ export function apply(s: State, act: Action, now: number, receipt?: Outcome): Ou
       for (const a of lessonAttempts(s, act.item)) if (!a.finished) a.openBook = true;
       p.reading = act.item;
       // 同节多道题共用正文批注。阅读和划线不产生作答轮次。
-      const topic = question(act.item).topic;
-      const margin = s.sheets.find((x) => x.margin && question(x.margin).topic === topic);
+      const section = question(s, act.item).sectionId;
+      const margin = s.sheets.find((x) => x.margin && question(s, x.margin).sectionId === section);
       if (margin) return { id: margin.id };
       const note: Sheet = { id: randomUUID(), margin: act.item, draft: empty(), revision: 0, copies: [] };
       note.draft.main.height = 1040;
@@ -238,15 +239,15 @@ export function apply(s: State, act: Action, now: number, receipt?: Outcome): Ou
       p.ai = act.enabled;
       return {};
     case "plan":
-      question(act.item);
+      question(s, act.item);
       if (p.plan.includes(act.item) !== act.include) p.plan = toggle(p.plan, act.item);
       return {};
     case "dismiss":
-      question(act.item);
+      question(s, act.item);
       p.dismissed = [...new Set([...(p.dismissed ?? []), act.item])];
       return {};
     case "flag":
-      question(act.item);
+      question(s, act.item);
       p.flags[act.item] = toggle(p.flags[act.item] || [], act.flag);
       return {};
     case "late": {
@@ -318,7 +319,7 @@ export function apply(s: State, act: Action, now: number, receipt?: Outcome): Ou
     return { id };
   }
   if (!a) throw new Problem("请先打开练习");
-  const q = question(a.item);
+  const q = question(s, a.item);
   if (act.type === "history") {
     if (!a.finished && !a.parked) throw new Problem("尚未交卷");
     viewed(a.item);

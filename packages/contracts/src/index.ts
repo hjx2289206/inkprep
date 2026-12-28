@@ -50,6 +50,19 @@ export type Lesson = {
   answer: string;
 };
 export type Item = {
+  subjectId: string;
+  subject: string;
+  sourceId: string;
+  source: string;
+  courseId: string;
+  chapterId: string;
+  chapterNumber: number;
+  heading: string;
+  revision: number;
+  sectionId: string;
+  sectionNumber: number;
+  private: boolean;
+  archived: boolean;
   topic: string;
   id: string;
   course: string;
@@ -162,7 +175,7 @@ export type View = {
   request?: string;
   message?: string;
 };
-const item = z.string().max(100);
+const item = z.string().max(320);
 const ref = { id, revision: z.int().nonnegative() };
 const current = { ...ref, help: z.int().nonnegative() };
 const name = z.string().trim().min(1).max(60);

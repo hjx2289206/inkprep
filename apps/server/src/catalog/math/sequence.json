@@ -1,0 +1,57 @@
+{
+  "subject": {
+    "id": "math",
+    "title": "数学"
+  },
+  "source": {
+    "id": "sample",
+    "title": "InkPrep 样课"
+  },
+  "course": {
+    "id": "foundation",
+    "title": "数学基础"
+  },
+  "chapter": {
+    "id": "sequence",
+    "title": "数列极限",
+    "number": 1
+  },
+  "revision": 1,
+  "verified": true,
+  "sections": [
+    {
+      "id": "sequence",
+      "title": "数列的极限",
+      "lesson": {
+        "title": "项数越来越大，数值趋向哪里？",
+        "idea": "数列 $1,\\frac12,\\frac13,\\ldots$ 没有一项等于零，却能从某一项开始一直小于你指定的任何正数。这就是趋于零。",
+        "rule": "遇到分子、分母都随 $n$ 增大的分式，可以同时除以分母的最高次幂，分清哪些项会消失。",
+        "example": "求 $\\displaystyle\\lim_{n\\to\\infty}\\frac{3n-2}{2n+1}$。",
+        "steps": [
+          "分母最高次为一次，分子、分母同除以 $n$。\n$$\\frac{3n-2}{2n+1}=\\frac{3-2/n}{2+1/n}$$",
+          "当 $n$ 越来越大时，$2/n$ 和 $1/n$ 都趋近于零。",
+          "分母趋于非零常数 $2$，可以分别取极限，结果是 $\\frac32$。"
+        ],
+        "check": "把分子的 $-2$ 改成 $+100$，极限会变吗？",
+        "answer": "不会。$100/n$ 仍趋于零，改变的是前面若干项的大小。"
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "seq.v1",
+      "section": "sequence",
+      "title": "求数列的极限",
+      "formula": "\\lim_{n\\to\\infty}\\frac{2n+1}{n+2}",
+      "kind": "integer",
+      "key": "2",
+      "steps": [
+        {
+          "text": "分子分母同时除以最高次项。哪些部分会越来越小？",
+          "formula": "\\frac{2+1/n}{1+2/n}"
+        }
+      ],
+      "solution": "分子分母都除以 $n$，把随 $n$ 增大的部分化成常数。\n$$\\frac{2n+1}{n+2}=\\frac{2+1/n}{1+2/n}$$\n当 $n\\to\\infty$ 时，$1/n$ 和 $2/n$ 都趋于 $0$。分母趋于 $1$，极限为 $2$。"
+    }
+  ]
+}

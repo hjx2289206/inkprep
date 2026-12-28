@@ -6,7 +6,7 @@ import { app } from "../../apps/server/src/app";
 import { connect } from "../../apps/server/src/db";
 import { day, studyDay } from "../../apps/server/src/study";
 import { empty, type Action, type View } from "../../packages/contracts/src";
-import { grade, questions } from "../../apps/server/src/content";
+import { grade, samples } from "../../apps/server/src/content";
 const sql = connect("inkprep_test");
 const monday = Date.parse("2026-12-21T20:00:00+08:00");
 let time = monday;
@@ -160,13 +160,13 @@ test("按账号时间凌晨四点切日，分数精确判定", () => {
   assert.equal(studyDay(monday + 8 * 3600000 - 1, "Asia/Shanghai"), "2026-12-21");
   assert.equal(studyDay(monday + 8 * 3600000, "Asia/Shanghai"), "2026-12-22");
   assert.equal(
-    grade(questions[0], {
+    grade(samples.questions.get("root.v1")!, {
       ...empty(),
       answer: "50000000000000001/100000000000000000",
     }),
     false,
   );
-  assert.throws(() => grade(questions[3], { ...empty(), answer: "5/1" }));
+  assert.throws(() => grade(samples.questions.get("variant.v1")!, { ...empty(), answer: "5/1" }));
 });
 test("回看前一轮只更新帮助状态，当前稿和已领提示完整保留", async () => {
   const send = await client();
@@ -272,9 +272,9 @@ test("不同推导、跳步和证明题仅确认有依据的部分", () => {
     points: [[-100, 1234]],
   });
   d.answer = "\u200B";
-  assert.throws(() => grade(questions[2], d));
+  assert.throws(() => grade(samples.questions.get("sine.v1")!, d));
   d.answer = "3";
-  assert.equal(grade(questions[2], d), null);
+  assert.equal(grade(samples.questions.get("sine.v1")!, d), null);
 });
 
 test("复测期间旧稿不回传，交卷后可证实的查看不修订成绩", async () => {
