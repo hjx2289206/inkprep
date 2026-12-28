@@ -326,6 +326,7 @@ test("横屏题面留出书写空间，题面批注与分母一起缩放", async
   await login(p);
   await click(p, "开始练习");
   await click(p, "下一题");
+  await expect(p.getByRole("heading", { name: "选择极限值" })).toBeVisible();
   const ink = p.locator("svg[aria-label=草稿纸]");
   const room = async () => (await p.locator(".submit").boundingBox())!.y - (await ink.boundingBox())!.y;
   await expect.poll(room).toBeGreaterThan(200);

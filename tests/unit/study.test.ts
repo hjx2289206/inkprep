@@ -464,3 +464,18 @@ test("先学后练不计帮助，中途看例题须确认，复测期间旧请�
   await send({ ...read, confirmed: [x.id] }, 409);
   assert.ok((await send({ type: "lesson", item: "seq.v1", confirmed: [] })).lesson);
 });
+
+test("同节新增一道在做题时，旧确认不生效，重新确认只影响该节", async () => {
+  const send = await client();
+  const one = { ...open, item: "sine.v1" };
+  const two = { ...open, item: "variant.v1" };
+  const first = (await send(one)).sheet!.id;
+  const second = (await send(two)).sheet!.id;
+  const lesson = { type: "lesson", item: one.item } as const;
+  await send({ ...lesson, confirmed: [first] }, 409);
+  assert.ok((await send(open)).overview.history.every((a) => !a.assisted));
+  await send({ ...lesson, confirmed: [first, second] });
+  assert.equal((await send(one)).sheet!.attempt!.help, 1);
+  assert.equal((await send(two)).sheet!.attempt!.help, 1);
+  assert.equal((await send(open)).sheet!.attempt!.help, 0);
+});
