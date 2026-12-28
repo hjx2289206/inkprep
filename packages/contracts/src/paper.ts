@@ -13,6 +13,7 @@ export function blank(height = 600): Paper {
 export const choiceHeight = 264;
 export function empty(kind?: Item["kind"]): Draft {
   return {
+    ...(kind ? { print: "compact" as const } : {}),
     main: blank(),
     annotation: blank(kind === "choice" ? choiceHeight : 200),
     scratch: blank(),

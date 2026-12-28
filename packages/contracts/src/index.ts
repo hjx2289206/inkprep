@@ -26,6 +26,8 @@ export const paper = z.object({
   auto: z.boolean(),
 });
 export const draft = z.object({
+  // 未标记的旧稿保留原字号，以免圈画偏离题面。
+  print: z.literal("compact").optional(),
   answer: z.string().max(8000),
   main: paper,
   scratch: paper,

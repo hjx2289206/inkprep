@@ -87,7 +87,7 @@ test("领提示重放、提前练习、跨端隔离和迟到旧稿", async () =>
   time += 60000;
   const re = await send(review),
     rid = re.sheet!.id;
-  assert.deepEqual(re.sheet!.draft, empty());
+  assert.deepEqual(re.sheet!.draft, empty("fraction"));
   assert.deepEqual(re.sheet!.attempt!.hints, []);
   await send({ type: "history", id }, 409);
   await send({ ...hint, id: rid }, 409);

@@ -13,7 +13,7 @@ export function copyPaper(p: Paper): Paper {
 
 export function captureDraft(d: Draft): Draft {
   return {
-    answer: d.answer,
+    ...toRaw(d),
     main: copyPaper(d.main),
     scratch: copyPaper(d.scratch),
     annotation: copyPaper(d.annotation),

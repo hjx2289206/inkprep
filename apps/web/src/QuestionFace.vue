@@ -7,6 +7,7 @@ import { math } from "./math";
 
 const props = defineProps<{
   item: Item;
+  compact?: boolean;
   paper: Paper;
   answer: string;
   annotating: boolean;
@@ -31,7 +32,7 @@ const face = computed(() => {
     @change="emit('change', $event)"
     v-slot="{ scale }"
   >
-    <div class="prompt" :style="{ transform: 'scale(' + scale + ')' }">
+    <div class="prompt" :class="{ compact }" :style="{ transform: 'scale(' + scale + ')' }">
       <h2>{{ item.title }}</h2>
       <div v-html="math(item.formula)" />
       <div class="answers choices" v-if="item.options">
@@ -50,6 +51,15 @@ const face = computed(() => {
   </Ink>
 </template>
 <style scoped>
+.prompt.compact h2 {
+  font-size: 20px;
+}
+.prompt.compact :deep(.katex-display) {
+  font-size: 19px;
+}
+.prompt.compact .choices button {
+  font-size: 19px;
+}
 .choices {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

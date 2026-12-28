@@ -186,6 +186,7 @@ async function resume() {
             :key="edition"
             :item="q"
             :paper="draft.annotation"
+            :compact="draft.print === 'compact'"
             :answer="draft.answer"
             :annotating="annotate && !readonly"
             :locked="!!a.finished || readonly"

@@ -68,6 +68,7 @@ function update(area: "main" | "annotation", paper: Paper) {
       <QuestionFace
         :item="item"
         :paper="sheet.draft.annotation"
+        :compact="sheet.draft.print === 'compact'"
         :answer="sheet.draft.answer"
         related
         annotating

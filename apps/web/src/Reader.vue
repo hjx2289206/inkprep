@@ -388,7 +388,14 @@ onUnmounted(() => resize.disconnect());
                     {{ isOriginal(t) ? "继续批注" : "交卷原稿" }}
                   </button>
                 </div>
-                <div v-if="!offset" class="typeset" :class="{ compact: draft(t).annotation.height === 160 }">
+                <div
+                  v-if="!offset"
+                  class="typeset"
+                  :class="{
+                    short: draft(t).annotation.height === 160,
+                    compact: draft(t).print === 'compact',
+                  }"
+                >
                   <h2>{{ t.title }}</h2>
                   <div v-html="math(t.formula)" />
                   <div v-if="t.options" class="choices">
@@ -796,7 +803,7 @@ figcaption button {
   height: 42px;
 }
 .qhead b {
-  font: 700 26px Georgia;
+  font: 700 21px Georgia;
   color: var(--accent);
 }
 .qhead button,
@@ -804,7 +811,7 @@ figcaption button {
 .footline input {
   position: relative;
   z-index: 2;
-  font-size: 20px;
+  font-size: 17px;
   height: 44px;
 }
 .qhead button,
@@ -832,7 +839,7 @@ figcaption button {
   font-size: 26px;
   margin: 12px 0;
 }
-.typeset.compact :deep(.katex-display) {
+.typeset.short :deep(.katex-display) {
   font-size: 24px;
   margin: 8px 0;
 }
@@ -850,6 +857,17 @@ figcaption button {
   height: 68px;
   background: none;
 }
+.typeset.compact h2 {
+  margin-right: 124px;
+  font-size: 19px;
+  line-height: 34px;
+}
+.typeset.compact :deep(.katex-display) {
+  font-size: 18px;
+}
+.typeset.compact .choices button {
+  font-size: 19px;
+}
 .choices button[aria-pressed="true"] {
   border-color: var(--accent);
   color: var(--accent);
@@ -865,14 +883,14 @@ figcaption button {
   background: transparent;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
-  font: 18px system-ui;
+  font: 16px system-ui;
 }
 .picked {
   font-size: 18px;
   color: var(--muted);
 }
 .footline .verify {
-  font: 600 21px var(--serif);
+  font: 600 18px var(--serif);
   padding: 0 12px;
 }
 .next {
