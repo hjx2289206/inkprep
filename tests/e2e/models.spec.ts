@@ -187,13 +187,13 @@ test("直接插入中英文和公式，跨端保留换行与次序", async ({ pa
   await phone.close();
 });
 
-test("六道样题每步提示与交卷解法都有排版公式", async ({ page: p }) => {
+test("整章与数学基础样题的每步提示与交卷解法都有排版公式", async ({ page: p }) => {
   await p.goto("/");
   await click(p, "体验样课");
-  for (const [i, count] of [3, 2, 2, 1, 2, 1].entries()) {
+  for (const [i, count] of [3, 2, 2, 1, 2, ...Array(11).fill(1)].entries()) {
     await click(p, "课程");
-    const course = p.getByRole("region", { name: i === 5 ? "数学基础" : "高等数学" });
-    await course.getByText("第 " + (i === 5 ? 1 : i + 1) + " 题", { exact: false }).click();
+    const course = p.getByRole("region", { name: i === 15 ? "数学基础" : "高等数学" });
+    await course.getByText("第 " + (i === 15 ? 1 : i + 1) + " 题", { exact: false }).click();
     await click(p, "辅导");
     for (let n = 1; n <= count; n++) {
       await click(p, n === 1 ? "看提示" : "再提示一步");

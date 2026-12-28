@@ -89,7 +89,6 @@ function update(area: "main" | "annotation", paper: Paper) {
 </template>
 <style scoped>
 .following {
-  border-top: 1px dashed var(--muted);
   padding-block: 20px;
 }
 .following > .row {

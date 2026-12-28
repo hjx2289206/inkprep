@@ -1,155 +1,486 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
-import { ArrowLeft, ArrowRight, BookOpen, X } from "lucide-vue-next";
-import MathText from "./MathText.vue";
+import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  List,
+  PenLine,
+  Highlighter,
+  Eraser,
+  Undo2,
+  X,
+  Lightbulb,
+  Plus,
+  MoreHorizontal,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-vue-next";
+import type { Item, Paper } from "@inkprep/contracts";
 import { useStudy } from "./store";
+import { useWorkbook } from "./workbook";
+import MathText from "./MathText.vue";
+import Ink from "./Ink.vue";
+import QuestionFace from "./QuestionFace.vue";
 
 const s = useStudy();
-const dialog = ref<HTMLDialogElement>();
-const paper = ref<HTMLElement>();
-const current = computed(() => s.reading!);
-const book = computed(() => current.value.lesson);
-const items = computed(() => s.overview!.items);
-const q = computed(() => items.value.find((x) => x.id === current.value.item)!);
-const chapters = computed(() => items.value.filter((x) => x.chapter === q.value.chapter));
-const topics = computed(() =>
-  chapters.value.filter((item, i, list) => list.findIndex((x) => x.topic === item.topic) === i),
-);
-const exercises = computed(() => chapters.value.filter((x) => x.topic === q.value.topic));
-const index = computed(() => topics.value.findIndex((t) => t.topic === q.value.topic));
-const point = ref(4);
-const distance = ref(0.65);
+const { item, lesson: book, margin: marginId } = s.reading!;
+const q = s.overview!.items.find((t) => t.id === item)!;
+const chapter = s.overview!.items.filter((t) => t.course === q.course && t.chapter === q.chapter);
+const topics = chapter.filter((t, i) => chapter.findIndex((x) => x.topic === t.topic) === i);
+const exercises = chapter.filter((t) => t.topic === q.topic);
+const index = topics.findIndex((t) => t.topic === q.topic);
+const title = q.chapter === "函数极限" ? "函数与极限" : q.chapter;
+const {
+  acting,
+  draft,
+  sheet,
+  margin,
+  record,
+  pages,
+  previous,
+  pending,
+  auto,
+  feedback,
+  current,
+  change,
+  undo,
+  answer,
+  act,
+  saved,
+} = useWorkbook(exercises, marginId);
+const dialog = ref<HTMLDialogElement>(),
+  scroll = ref<HTMLElement>();
+const tool = ref(0),
+  menu = ref(false),
+  options = ref(false),
+  check = ref(false);
+const tools = [PenLine, Highlighter, Eraser],
+  labels = ["笔", "荧光笔", "橡皮擦"];
+const point = ref(4),
+  distance = ref(0.65);
 const near = computed(() => Number(distance.value.toFixed(2)));
-const close = () => (s.reading = undefined);
-async function practice(id: string) {
-  if ((await s.open(id))?.sheet) close();
-}
-onMounted(() => dialog.value!.showModal());
-watch(
-  () => current.value.item,
-  () => {
-    paper.value?.scrollTo(0, 0);
-    distance.value = 0.65;
-    point.value = 4;
-  },
+const pageWidth = 840,
+  pageHeight = 1210;
+const width = ref(innerWidth);
+const single = ref(false);
+const magnify = ref(false);
+const double = computed(() => !single.value && width.value >= 1120);
+const scale = computed(() =>
+  width.value < 650 && magnify.value
+    ? 650 / pageWidth
+    : Math.min(
+        1,
+        (width.value - (double.value ? 44 : width.value < 650 ? 0 : 28)) / (double.value ? 2 : 1) / pageWidth,
+      ),
 );
+const frame = computed(() => ({
+  width: pageWidth * scale.value + "px",
+  height: pageHeight * scale.value + "px",
+}));
+const resize = new ResizeObserver(([e]) => (width.value = e.contentRect.width));
+const number = (t: Item) => exercises.indexOf(t) + 1;
+const finished = (t: Item) => !!record(t)?.finished;
+const solution = computed(() => current.value?.attempt);
+function goToExercises() {
+  const page = scroll.value?.querySelector(".practice");
+  page?.scrollIntoView({ block: "start", inline: "nearest" });
+}
+async function leave(next?: Item) {
+  if (!(await saved()) || s.busy) return;
+  if (next) await s.readLesson(next.id);
+  else s.reading = undefined;
+}
+function expand(t: Item) {
+  const p = draft(t).main;
+  setPaper(t, { ...p, height: p.height + 300 });
+}
+async function setPaper(t: Item, p: Paper) {
+  const grows = p.height > draft(t).main.height;
+  // 后一道题需要整题换页时，让刚写过的那一行留在原来的视线高度。
+  const top = () =>
+    scroll.value?.querySelector('[data-question="' + number(t) + '"]')?.getBoundingClientRect().top;
+  const before = grows ? top() : undefined;
+  change(t, "main", { ...p, auto: auto.value });
+  if (before === undefined) return;
+  await nextTick();
+  scroll.value?.scrollBy(0, (top() ?? before) - before);
+}
+async function detail(t: Item) {
+  if (!(await saved())) return;
+  const a = record(t);
+  if (a?.finished) await s.history(a.id);
+  else await s.run({ type: "open", item: t.id, mode: "book" }, true);
+}
+function escape() {
+  if (check.value || menu.value || options.value || feedback.value) {
+    check.value = false;
+    menu.value = options.value = false;
+    feedback.value = undefined;
+  } else void leave();
+}
+onMounted(() => {
+  dialog.value!.showModal();
+  resize.observe(scroll.value!);
+});
+onUnmounted(() => resize.disconnect());
 </script>
 <template>
-  <dialog ref="dialog" class="reader" aria-label="知识讲解与例题" @cancel="close">
-    <div class="row top">
-      <BookOpen />
-      {{ q.course }}　/　{{ q.chapter }}
-      <button class="plain right" @click="close">
-        <X />
-        {{ s.sheet ? "返回原题" : "合上讲义" }}
-      </button>
-    </div>
-    <div class="layout">
-      <div class="toc">
-        <h3>本章目录</h3>
-        <button
-          v-for="(t, i) in topics"
-          :key="t.id"
-          :aria-current="t.topic === q.topic ? 'page' : undefined"
-          @click="t.topic !== q.topic && s.readLesson(t.id)"
-          :disabled="s.busy"
-        >
-          <span>0{{ i + 1 }}</span>
-          {{ t.topic }}
-        </button>
-      </div>
-      <div ref="paper" class="reading" :key="q.id">
-        <div class="chapter">第 {{ index + 1 }} 节　{{ q.topic }}</div>
-        <h2>{{ book.title }}</h2>
-        <MathText :text="book.idea" />
-        <figure v-if="book.figure === 'limit'">
-          <svg viewBox="0 0 328 205" role="img" aria-label="函数图像，空心点在一和二，实心点表示一处的函数值">
-            <path d="M15 172H312l-6 -3m6 3 -6 3M100 193V9l-3 6m3 -6 3 6" stroke="currentColor" fill="none" />
-            <path d="M44 172L268 28" stroke="currentColor" fill="none" stroke-width="1.8" />
-            <path
-              d="M100 100H156V172"
-              fill="none"
-              stroke="currentColor"
-              stroke-dasharray="4 4"
-              opacity=".55"
-            />
-            <path :d="'M156 100V' + (172 - point * 36)" stroke="var(--purple)" stroke-dasharray="3 3" />
-            <text x="315" y="185">x</text>
-            <text x="83" y="14">y</text>
-            <text x="84" y="187">0</text>
-            <text x="152" y="187">1</text>
-            <text x="83" y="105">2</text>
-            <text x="220" y="80">y = x + 1</text>
-            <circle cx="156" cy="100" r="5" stroke="currentColor" fill="var(--paper)" stroke-width="1.8" />
-            <circle
-              v-for="k in [-1, 1]"
-              :key="k"
-              :cx="156 + k * near * 56"
-              :cy="100 - k * near * 36"
-              r="3.6"
-              fill="#bb772a"
-            />
-            <circle cx="156" :cy="172 - point * 36" r="5" fill="var(--purple)" />
-            <text x="168" :y="175 - point * 36" fill="var(--purple)">f(1) = {{ point }}</text>
-          </svg>
-          <figcaption>
-            <b>试一试</b>
-            <label>
-              让两边的 x 靠近 1
-              <input type="range" min="0.01" max="0.95" step="0.01" dir="rtl" v-model.number="distance" />
-            </label>
-            <small>左侧函数值 {{ (2 - near).toFixed(2) }}　右侧 {{ (2 + near).toFixed(2) }}</small>
-            <button @click="point = point === 4 ? 1 : 4">把实心点移到 {{ point === 4 ? 1 : 4 }}</button>
-          </figcaption>
-        </figure>
-        <div class="rule"><MathText :text="book.rule" /></div>
-        <h3>例题</h3>
-        <MathText :text="book.example" />
-        <div class="step" v-for="(step, i) in book.steps" :key="i">
-          <span>{{ i + 1 }}</span>
-          <div><MathText :text="step" /></div>
-        </div>
-        <details>
-          <summary>
-            <b>想一想</b>
-            <MathText :text="book.check" />
-          </summary>
-          <MathText :text="book.answer" />
-        </details>
-        <h3>随堂练习</h3>
-        <button
-          v-for="t in exercises"
-          :key="t.id"
-          class="line"
-          :disabled="s.busy"
-          @click="s.sheet?.attempt?.item === t.id ? close() : practice(t.id)"
-        >
-          第 {{ chapters.indexOf(t) + 1 }} 题　{{ t.title }}
-          <ArrowRight class="right" />
-        </button>
-      </div>
-    </div>
-    <div class="bottom row">
-      <button class="plain" v-if="index" @click="s.readLesson(topics[index - 1].id)" :disabled="s.busy">
+  <dialog ref="dialog" class="reader" aria-label="知识讲解与例题" @cancel.prevent="escape">
+    <div class="barline row">
+      <button class="plain" :aria-label="s.sheet ? '回到练习' : '合上讲义'" @click="leave()">
         <ArrowLeft />
-        上一节
+      </button>
+      <button
+        class="plain contents"
+        aria-label="本章目录"
+        @click="
+          menu = !menu;
+          options = false;
+        "
+      >
+        <List />
+        <span>{{ q.course }}</span>
+      </button>
+      <div class="pens row">
+        <button
+          v-for="(icon, i) in tools"
+          :key="i"
+          :aria-label="labels[i]"
+          :aria-pressed="tool === i"
+          class="plain"
+          @click="tool = i"
+        >
+          <component :is="icon" />
+        </button>
+        <button
+          class="plain"
+          :disabled="acting || !!s.pendingSubmit || !previous.length"
+          aria-label="撤销"
+          @click="undo"
+        >
+          <Undo2 />
+        </button>
+      </div>
+      <button class="plain jump" aria-label="随堂练习" @click="goToExercises">
+        <BookOpen />
+        <span>随堂练习</span>
       </button>
       <button
         class="plain"
-        v-if="index + 1 < topics.length"
-        @click="s.readLesson(topics[index + 1].id)"
-        :disabled="s.busy"
+        aria-label="书页设置"
+        @click="
+          options = !options;
+          menu = false;
+        "
       >
-        下一节
-        <ArrowRight />
-      </button>
-      <button v-if="s.sheet" class="primary right" @click="close">回到练习</button>
-      <button v-else class="primary right" @click="practice(q.id)" :disabled="s.busy">
-        练一道题
-        <ArrowRight />
+        <MoreHorizontal />
       </button>
     </div>
-    <button v-if="s.notice" class="toast" @click="s.notice = ''">
+    <div v-if="menu || options" class="shade" @click="menu = options = false" />
+    <div v-if="menu" class="fly directory">
+      <small>第一章</small>
+      <h2>{{ title }}</h2>
+      <button
+        v-for="(t, n) in topics"
+        :key="t.id"
+        class="line"
+        :aria-current="n === index ? 'page' : undefined"
+        @click="
+          menu = false;
+          n === index ? scroll?.scrollTo(0, 0) : leave(t);
+        "
+      >
+        <em>1.{{ n + 1 }}</em>
+        {{ t.topic }}
+        <ChevronRight class="right" />
+      </button>
+    </div>
+    <div v-if="options" class="fly settings">
+      <label>
+        <input type="checkbox" v-model="auto" />
+        自动扩展书写空间
+      </label>
+      <label v-if="width >= 1120">
+        <input type="checkbox" v-model="single" />
+        只看单页
+      </label>
+      <label v-if="width < 650">
+        <input type="checkbox" v-model="magnify" />
+        放大书页
+      </label>
+      <small>{{ pending.size ? "书写内容等待保存" : s.status }}</small>
+    </div>
+    <div class="book-scroll" ref="scroll">
+      <div
+        class="spread"
+        :inert="acting || !!s.pendingSubmit"
+        :class="{ double }"
+        :style="{ '--scale': scale, '--width': frame.width }"
+      >
+        <section class="frame" :style="frame">
+          <div class="leaf">
+            <div class="running">
+              <span>第一章　{{ title }}</span>
+              <span>{{ q.course }}</span>
+            </div>
+            <Ink
+              fixed
+              :paper="margin.draft.main"
+              :book="{ tool }"
+              label="讲义批注"
+              @change="change(undefined, 'main', $event)"
+            >
+              <div class="lesson" :class="{ compact: book.figure }">
+                <div class="chapter">1.{{ index + 1 }}　{{ q.topic }}</div>
+                <h2>{{ book.title }}</h2>
+                <MathText :text="book.idea" />
+                <figure v-if="book.figure === 'limit'">
+                  <svg
+                    viewBox="0 0 328 205"
+                    role="img"
+                    aria-label="函数图像，空心点在一和二，实心点表示一处的函数值"
+                  >
+                    <path
+                      d="M15 172H312l-6 -3m6 3 -6 3M100 193V9l-3 6m3 -6 3 6"
+                      stroke="currentColor"
+                      fill="none"
+                    />
+                    <path d="M44 172L268 28" stroke="currentColor" fill="none" stroke-width="1.8" />
+                    <path
+                      d="M100 100H156V172"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-dasharray="4 4"
+                      opacity=".55"
+                    />
+                    <path
+                      :d="'M156 100V' + (172 - point * 36)"
+                      stroke="var(--purple)"
+                      stroke-dasharray="3 3"
+                    />
+                    <text x="315" y="185">x</text>
+                    <text x="83" y="14">y</text>
+                    <text x="84" y="187">0</text>
+                    <text x="152" y="187">1</text>
+                    <text x="83" y="105">2</text>
+                    <text x="220" y="80">y = x + 1</text>
+                    <circle
+                      cx="156"
+                      cy="100"
+                      r="5"
+                      stroke="currentColor"
+                      fill="var(--paper)"
+                      stroke-width="1.8"
+                    />
+                    <circle
+                      v-for="k in [-1, 1]"
+                      :key="k"
+                      :cx="156 + k * near * 56"
+                      :cy="100 - k * near * 36"
+                      r="3.6"
+                      fill="#bb772a"
+                    />
+                    <circle cx="156" :cy="172 - point * 36" r="5" fill="var(--purple)" />
+                    <text x="168" :y="175 - point * 36" fill="var(--purple)">f(1) = {{ point }}</text>
+                  </svg>
+                  <figcaption>
+                    <b>试一试</b>
+                    <label>
+                      让两边的 x 靠近 1
+                      <input
+                        type="range"
+                        min="0.01"
+                        max="0.95"
+                        step="0.01"
+                        dir="rtl"
+                        v-model.number="distance"
+                      />
+                    </label>
+                    <small>左侧函数值 {{ (2 - near).toFixed(2) }}　右侧 {{ (2 + near).toFixed(2) }}</small>
+                    <button @click="point = point === 4 ? 1 : 4">
+                      把实心点移到 {{ point === 4 ? 1 : 4 }}
+                    </button>
+                  </figcaption>
+                </figure>
+                <div class="rule"><MathText :text="book.rule" /></div>
+                <div class="example">
+                  <b>例 {{ index + 1 }}</b>
+                  <MathText :text="book.example" />
+                </div>
+                <div class="step" v-for="(step, i) in book.steps" :key="i">
+                  <span>{{ i + 1 }}</span>
+                  <div><MathText :text="step" /></div>
+                </div>
+                <button class="think" @click="check = true">
+                  <b>想一想</b>
+                  <MathText :text="book.check" />
+                  <ChevronRight />
+                </button>
+              </div>
+            </Ink>
+            <div class="folio">1.{{ index + 1 }}　 /　01</div>
+          </div>
+        </section>
+        <section class="frame practice" v-for="(parts, n) in pages" :key="n" :style="frame">
+          <div class="leaf">
+            <div class="running">
+              <span>1.{{ index + 1 }}　{{ q.topic }}</span>
+              <span>{{ index === topics.length - 1 && topics.length > 1 ? "章末练习" : "随堂练习" }}</span>
+            </div>
+            <div
+              class="problem"
+              :data-question="number(t)"
+              v-for="{ item: t, offset, height, last } in parts"
+              :key="t.id + '-' + offset"
+              :aria-label="'第 ' + number(t) + ' 题'"
+            >
+              <div class="qhead">
+                <b>{{ String(number(t)).padStart(2, "0") }}{{ offset ? "　续" : "" }}</b>
+                <button
+                  class="plain right"
+                  v-if="!finished(t)"
+                  :disabled="s.busy || s.offline"
+                  @click="sheet(t)?.attempt?.hints.length ? (feedback = t) : act(t, 'hint')"
+                >
+                  <Lightbulb />
+                  提示
+                </button>
+                <button v-else class="plain right" @click="detail(t)">回看原稿</button>
+              </div>
+              <QuestionFace
+                v-if="!offset"
+                :item="t"
+                :paper="draft(t).annotation"
+                :answer="draft(t).answer"
+                :annotating="!finished(t)"
+                :locked="finished(t)"
+                :book-tool="tool"
+                @answer="answer(t, $event)"
+                @change="change(t, 'annotation', $event)"
+              />
+              <Ink
+                :paper="{ ...draft(t).main, auto }"
+                :locked="finished(t)"
+                :book="{ tool, offset, height }"
+                :label="'第 ' + number(t) + ' 题演算区'"
+                @change="setPaper(t, $event)"
+              />
+              <div class="footline row" v-if="last">
+                <template v-if="!finished(t)">
+                  <button class="plain" :aria-label="'第 ' + number(t) + ' 题增加空白'" @click="expand(t)">
+                    <Plus />
+                  </button>
+                  <span v-if="t.options" class="picked">
+                    {{ draft(t).answer ? "已选 " + draft(t).answer : "轻点选项作答" }}
+                  </span>
+                  <button v-else-if="t.kind === 'written'" class="plain" @click="detail(t)">检查步骤</button>
+                  <input
+                    v-else
+                    :value="draft(t).answer"
+                    :aria-label="'第 ' + number(t) + ' 题答案'"
+                    :placeholder="t.kind === 'integer' ? '填写整数' : '填写整数或分数'"
+                    @input="answer(t, ($event.target as HTMLInputElement).value)"
+                    @keyup.enter="act(t, 'submit')"
+                  />
+                  <button class="verify right" :disabled="s.busy || s.offline" @click="act(t, 'submit')">
+                    {{ t.kind === "written" ? "交卷" : "核对" }}
+                  </button>
+                </template>
+                <button v-else-if="sheet(t)?.solution" class="plain right" @click="feedback = t">
+                  查看解法
+                  <ChevronRight />
+                </button>
+                <button v-else class="plain right" @click="detail(t)">
+                  查看这次作答
+                  <ChevronRight />
+                </button>
+              </div>
+            </div>
+            <div class="folio">1.{{ index + 1 }}　 /　{{ String(n + 2).padStart(2, "0") }}</div>
+          </div>
+        </section>
+      </div>
+      <div class="next row">
+        <button v-if="index > 0" class="plain" @click="leave(topics[index - 1])">
+          <ChevronLeft />
+          上一节
+        </button>
+        <button class="right" v-if="topics[index + 1]" aria-label="下一节" @click="leave(topics[index + 1])">
+          下一节　{{ topics[index + 1].topic }}
+          <ArrowRight />
+        </button>
+        <button class="right" v-else @click="leave()">
+          读完本章
+          <ArrowRight />
+        </button>
+      </div>
+    </div>
+    <div
+      v-if="check || feedback"
+      class="shade"
+      @click="
+        check = false;
+        feedback = undefined;
+      "
+    />
+    <div v-if="check || feedback" class="fly help">
+      <button
+        aria-label="关闭讲解"
+        class="plain right"
+        @click="
+          check = false;
+          feedback = undefined;
+        "
+      >
+        <X />
+      </button>
+      <template v-if="check">
+        <h3>想一想</h3>
+        <MathText :text="book.check" />
+        <MathText :text="book.answer" />
+      </template>
+      <template v-else-if="feedback && solution">
+        <small>第 {{ number(feedback) }} 题</small>
+        <template v-if="solution.finished">
+          <h2>
+            {{
+              solution.skipped
+                ? "一起看解法"
+                : solution.correct === null
+                  ? "已交卷"
+                  : solution.correct
+                    ? "答对了"
+                    : "再看一下这一步"
+            }}
+          </h2>
+          <MathText v-if="current?.solution" :text="current.solution" />
+          <p v-if="s.overview!.due[feedback.id]">
+            {{ s.guest ? "体验结束后，复习安排会清除。" : "已安排隔天复习。" }}
+          </p>
+        </template>
+        <template v-else>
+          <h3>提示 {{ solution.hints.length }} / {{ feedback.hintCount }}</h3>
+          <div v-for="(hint, i) in solution.hints" :key="i">
+            <p>{{ typeof hint === "string" ? hint : hint.text }}</p>
+            <MathText v-if="typeof hint !== 'string' && hint.formula" :text="'$$' + hint.formula + '$$'" />
+          </div>
+          <div class="row wrap">
+            <button
+              v-if="solution.hints.length < (feedback.hintCount ?? 0)"
+              :disabled="s.busy"
+              @click="act(feedback, 'hint')"
+            >
+              再提示一步
+            </button>
+            <button class="plain" :disabled="s.busy" @click="act(feedback, 'submit', true)">
+              结束本题，看解法
+            </button>
+          </div>
+        </template>
+      </template>
+    </div>
+    <button class="toast" v-if="s.notice" @click="s.notice = ''">
       {{ s.notice }}
       <X />
     </button>
@@ -157,233 +488,388 @@ watch(
 </template>
 <style scoped>
 .reader {
-  background: var(--paper);
+  --accent: #11635c;
+  --gold: #896431;
+  background: #eaeae4;
   color: var(--ink);
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
   padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  margin: auto;
-  width: min(1080px, 96vw);
-  height: 94dvh;
-  max-width: 100vw;
-  max-height: 100dvh;
-  overscroll-behavior: contain;
+  overflow: hidden;
+}
+.dark .reader {
+  --accent: #8ad6c8;
+  --gold: #dcb87b;
+  background: var(--bg);
 }
 .reader[open] {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
 }
-.reader::backdrop {
-  background: #27221f66;
-}
-.top,
-.bottom {
-  padding: 10px 24px;
-  font-size: 15px;
-}
-.top {
+.barline {
+  padding: 6px 20px;
+  gap: 10px;
+  background: var(--paper);
   border-bottom: 1px solid var(--line);
 }
-.bottom {
-  border-top: 1px solid var(--line);
+.barline button {
+  min-width: 40px;
+  height: 42px;
 }
-.layout {
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 225px minmax(0, 1fr);
+.barline .contents {
+  font: 600 18px var(--serif);
 }
-.toc {
-  border-right: 1px solid var(--line);
-  padding: 22px 14px;
-  overflow: auto;
+.barline svg {
+  width: 21px;
+  height: 21px;
 }
-.toc h3 {
-  margin: 0 10px 18px;
+.pens {
+  margin: auto;
+  gap: 5px;
 }
-.toc button {
-  background: none;
-  border: none;
-  width: 100%;
-  justify-content: flex-start;
-  padding: 14px 10px;
-  margin-bottom: 4px;
+.pens button[aria-pressed="true"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--paper));
 }
-.toc span,
-.chapter,
-.step span,
-summary b,
-figcaption b {
-  color: var(--purple);
+.jump {
+  color: var(--accent);
 }
-.toc span {
-  font: italic 15px Georgia;
-}
-.toc button[aria-current] {
-  background: var(--tint);
-  font-weight: 600;
-}
-.reading {
-  padding: 32px clamp(18px, 5vw, 74px) 42px;
+.book-scroll {
   overflow: auto;
   overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+.spread {
+  display: grid;
+  grid-template-columns: var(--width);
+  justify-content: center;
+  width: max-content;
+  margin-inline: auto;
+  gap: 16px;
+  margin-top: 14px;
+}
+.spread.double {
+  grid-template-columns: repeat(2, var(--width));
+}
+.frame {
+  overflow: clip;
+  position: relative;
+  box-shadow: 0 2px 7px #1c1c120d;
+  contain: layout paint;
+}
+.leaf {
+  width: 840px;
+  height: 1210px;
+  position: relative;
+  padding: 0 60px;
+  background: var(--paper);
+  transform-origin: 0 0;
+  transform: scale(var(--scale));
+  font-family: var(--serif);
+}
+.running {
+  height: 62px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 24px;
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  padding-bottom: 10px;
   font-size: 18px;
-  line-height: 1.86;
+  font-weight: 600;
+  color: var(--muted);
+}
+.running span:last-child {
+  color: var(--accent);
+}
+.folio {
+  position: absolute;
+  bottom: 24px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font: italic 17px Georgia;
+  color: var(--muted);
+}
+.leaf :deep(.questionInk),
+.leaf :deep(.answers) {
+  max-width: none;
+}
+.lesson {
+  position: absolute;
+  inset: 0;
+  font-size: 22px;
+  line-height: 1.83;
+}
+.lesson.compact .rule {
+  margin: 12px 0 14px;
+}
+.lesson.compact .think {
+  margin-top: 7px;
+  padding: 6px 0;
+}
+.lesson.compact {
+  font-size: 20px;
+  line-height: 1.58;
 }
 .chapter {
-  font-size: 14px;
-  letter-spacing: 1px;
+  color: var(--accent);
+  font-size: 20px;
+  font-weight: bold;
+  letter-spacing: 1.4px;
 }
-.reading h2 {
-  font: 700 clamp(24px, 3vw, 32px)/1.45 var(--serif);
-  margin: 10px 0 20px;
+.lesson h2 {
+  font: 700 36px/1.4 var(--serif);
+  margin: 8px 0 16px;
 }
-.reading h3 {
-  font: 700 23px var(--serif);
-  margin: 26px 0 12px;
-}
-.reading :deep(p) {
-  font-size: inherit;
+.lesson :deep(p) {
   color: inherit;
-  line-height: inherit;
+  font: inherit;
   margin: 8px 0;
 }
-.reading :deep(.equation) {
+.lesson :deep(.equation) {
   font-size: 1em;
   background: none;
   border: none;
-  margin: 6px 0;
+  margin: 7px 0;
   padding: 0;
 }
-.reading :deep(.katex) {
+.lesson :deep(.katex) {
   font-size: 1.12em;
 }
-.reading :deep(.katex-display) {
-  margin: 12px 0;
+.lesson :deep(.katex-display) {
+  margin: 9px 0;
 }
 .rule {
-  border-left: 3px solid #b99a62;
-  background: color-mix(in srgb, #e9be65 13%, transparent);
-  padding: 5px 18px;
-  margin: 16px 0;
+  border-left: 3px solid #b58b48;
+  padding: 5px 19px;
+  background: color-mix(in srgb, #e5c789 15%, transparent);
+  margin: 18px 0 25px;
+}
+.example {
+  display: flex;
+  align-items: center;
+  gap: 19px;
+  margin-bottom: 14px;
+  font-size: 1.08em;
+}
+.example b {
+  color: var(--paper);
+  background: var(--accent);
+  padding: 1px 12px;
+  border-radius: 3px;
+  white-space: nowrap;
 }
 .step {
   display: grid;
-  grid-template-columns: 25px minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: 30px 1fr;
+  gap: 8px;
+  margin: 7px 0;
 }
 .step span {
+  color: var(--gold);
+  font: italic 22px Georgia;
   margin-top: 13px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  height: 25px;
-  text-align: center;
-  font: italic 16px/24px Georgia;
+}
+.think {
+  background: none;
+  width: 100%;
+  justify-content: flex-start;
+  white-space: normal;
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  margin-top: 18px;
+  display: flex;
+  gap: 18px;
+  font: inherit;
+}
+.think svg {
+  margin-left: auto;
+}
+.think b,
+figcaption b {
+  color: var(--accent);
+  white-space: nowrap;
+}
+.think,
+figcaption {
+  position: relative;
+  z-index: 1;
 }
 figure {
   display: flex;
-  align-items: center;
-  gap: 16px;
   justify-content: space-evenly;
-  margin: 18px 0;
+  align-items: center;
+  margin: 6px 0;
 }
 figure svg {
-  width: 55%;
-  max-width: 340px;
+  width: 268px;
   font: italic 14px Georgia;
 }
 figure text:not([fill]) {
   fill: currentColor;
 }
-figcaption {
-  font-size: 15px;
-  display: grid;
-  gap: 7px;
-}
+figcaption,
 figcaption label {
   display: grid;
   gap: 6px;
+  font: 17px/1.65 system-ui;
 }
 figcaption input {
   padding: 0;
-  height: 23px;
-  accent-color: var(--purple);
+  accent-color: var(--accent);
+  height: 30px;
 }
-figcaption small {
-  font-variant-numeric: tabular-nums;
+figcaption button {
+  font-size: 17px;
 }
-details {
-  border-block: 1px solid var(--line);
-  margin-top: 22px;
-  padding: 14px 0;
+.qhead {
+  height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
-summary {
-  cursor: pointer;
-  font-size: 16px;
+.qhead b {
+  font: 700 25px Georgia;
+  color: var(--gold);
 }
-summary b {
-  margin-right: 12px;
+.qhead button,
+.footline button {
+  font-size: 20px;
+  color: var(--accent);
+  height: 46px;
 }
-summary :deep(p) {
-  display: inline;
+.qhead svg,
+.footline svg {
+  width: 22px;
+  height: 22px;
 }
-@media (max-width: 900px) {
-  .reader {
-    height: 100dvh;
-    width: 100vw;
-    border: none;
-    border-radius: 0;
+.problem :deep(.prompt h2) {
+  font-size: 30px;
+}
+.problem :deep(.prompt .katex-display) {
+  font-size: 27px;
+}
+.footline {
+  height: 74px;
+}
+.footline input {
+  width: 230px;
+  border: none;
+  background: transparent;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  font: 20px system-ui;
+}
+.picked {
+  font-size: 20px;
+  color: var(--accent);
+}
+.footline .verify {
+  background: var(--accent);
+  color: var(--paper);
+  border: none;
+  padding: 0 22px;
+}
+.next {
+  margin: 16px auto 36px;
+  padding: 0 14px;
+  max-width: 840px;
+}
+.next button {
+  color: var(--accent);
+}
+.shade {
+  position: absolute;
+  inset: 55px 0 0;
+  background: #211b121c;
+  z-index: 6;
+}
+.fly {
+  position: absolute;
+  top: 62px;
+  left: 14px;
+  width: min(350px, 94vw);
+  max-height: calc(100dvh - 80px);
+  overflow: auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 22px;
+  box-shadow: 0 12px 38px #17121118;
+  z-index: 7;
+}
+.directory em {
+  font: italic 17px Georgia;
+  color: var(--gold);
+}
+.directory button[aria-current] {
+  color: var(--accent);
+  font-weight: 700;
+}
+.settings,
+.help {
+  left: auto;
+  right: 12px;
+}
+.settings {
+  display: grid;
+  gap: 16px;
+  width: 245px;
+}
+.help {
+  width: min(416px, 96vw);
+  padding: 26px;
+}
+.help .right {
+  float: right;
+}
+.help :deep(p) {
+  color: inherit;
+  line-height: 1.8;
+}
+.help :deep(.equation) {
+  clear: both;
+}
+@media (max-width: 650px) {
+  .barline {
+    gap: 2px;
+    padding: 4px;
   }
-  .layout {
-    grid-template-columns: 100%;
-    grid-template-rows: auto minmax(0, 1fr);
+  .pens {
+    gap: 1px;
   }
-  .toc {
-    display: flex;
-    gap: 6px;
-    padding: 6px 12px;
-    border-bottom: 1px solid var(--line);
-  }
-  .toc h3 {
+  .contents span,
+  .jump span {
     display: none;
   }
-  .toc button {
-    width: auto;
-    padding: 8px;
-    margin: 0;
+  .spread {
+    margin-top: 0;
+    gap: 10px;
   }
-}
-@media (max-width: 600px) {
-  .top,
-  .bottom {
-    padding: 8px 12px;
-    gap: 4px;
-    font-size: 13px;
+  .barline button {
+    min-width: 36px;
+    padding: 5px;
   }
-  .bottom button {
-    font-size: 13px;
-    padding: 8px;
+  .shade {
+    top: 50px;
   }
-  .reading {
-    font-size: 16px;
-    padding-top: 18px;
-  }
-  figure {
-    display: block;
-  }
-  figure svg {
-    display: block;
+  .help {
+    top: auto;
+    bottom: 0;
+    right: 0;
     width: 100%;
-    margin: auto;
+    max-height: 60dvh;
   }
-  figcaption {
-    grid-template-columns: 1fr auto;
-    align-items: center;
-  }
-  figcaption b {
-    display: none;
-  }
-  figcaption button {
-    grid-column: span 2;
+  .next button {
+    font-size: 13px;
   }
 }
 </style>

@@ -94,7 +94,7 @@ async function login() {
     </div>
 
     <main v-if="s.overview" :class="{ wide: s.sheet }">
-      <Reader v-if="s.reading" />
+      <Reader v-if="s.reading" :key="s.reading.item" />
       <Work v-if="s.sheet" :key="s.sheet.id" />
       <Home v-else />
     </main>

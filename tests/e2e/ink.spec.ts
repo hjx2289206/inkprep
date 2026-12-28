@@ -98,7 +98,9 @@ test("连续书写按题保存，三种扩展保持原坐标与下题批注", as
   const first = p.locator("article").first();
   const paper = first.locator("svg[aria-label=草稿纸]");
   const H = async () => Number((await paper.getAttribute("viewBox"))?.split(" ").at(-1));
-  const grip = first.getByLabel("拖动虚线");
+  const grip = first.getByLabel("调整留白");
+  await expect(first.locator(".extend")).toHaveCSS("border-top-style", "none");
+  await expect(grip).toBeEmpty();
   const bottom = async () => {
     await grip.evaluate((el) => el.scrollIntoView({ block: "center" }));
     const b = (await paper.boundingBox())!;

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import type { Item, Paper } from "@inkprep/contracts";
 import { choiceHeight } from "@inkprep/contracts/paper";
 import Ink from "./Ink.vue";
@@ -12,8 +12,22 @@ const props = defineProps<{
   annotating: boolean;
   locked?: boolean;
   related?: boolean;
+  bookTool?: number;
 }>();
 const emit = defineEmits<{ change: [paper: Paper]; answer: [value: string] }>();
+// 轻点印刷选项即选答。笔尖画圈仍是批注，不能改写答案。
+const choices = ref<HTMLElement>();
+function pick(e: PointerEvent) {
+  const options = choices.value!.querySelectorAll("button");
+  for (const [i, option] of options.entries()) {
+    const r = option.getBoundingClientRect();
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+      emit("answer", "ABCD"[i]);
+      return true;
+    }
+  }
+  return false;
+}
 // 较早的稿纸没有选项区。只增加底部空白，不缩放或改写已有坐标。
 const face = computed(() => {
   const p = props.paper;
@@ -23,6 +37,9 @@ const face = computed(() => {
 <template>
   <Ink
     fixed
+    :book="
+      bookTool === undefined ? undefined : { tool: bookTool, tap: item.options && !locked ? pick : undefined }
+    "
     area="annotation"
     :related="related"
     :paper="face"
@@ -34,11 +51,11 @@ const face = computed(() => {
     <div class="prompt" :style="{ transform: 'scale(' + scale + ')' }">
       <h2>{{ item.title }}</h2>
       <div v-html="math(item.formula)" />
-      <div class="answers choices" v-if="item.options">
+      <div ref="choices" class="answers choices" v-if="item.options">
         <button
           v-for="(option, i) in item.options"
           :key="i"
-          :disabled="annotating || locked"
+          :disabled="(annotating && bookTool === undefined) || locked"
           :class="{ selected: answer === 'ABCD'[i] }"
           :aria-pressed="answer === 'ABCD'[i]"
           @click="emit('answer', 'ABCD'[i])"

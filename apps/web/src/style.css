@@ -581,7 +581,6 @@ aside h3 {
 .extend {
   gap: 8px;
   justify-content: space-between;
-  border-top: 1px dashed var(--muted);
   position: relative;
 }
 .extend button {
@@ -589,7 +588,9 @@ aside h3 {
   background: none;
   border: 0;
 }
-.extend .grip {
+.extend .grip,
+.extend .grip:hover:not(:disabled) {
+  background: transparent;
   cursor: ns-resize;
   flex: 1;
   touch-action: none;

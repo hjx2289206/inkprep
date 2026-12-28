@@ -23,11 +23,13 @@ const completed = computed(() => o.value.plan.filter(todayDone).length);
 const remaining = computed(() =>
   o.value.plan.filter((id) => !todayDone(id)).reduce((sum, id) => sum + minutes(id), 0),
 );
-const target = computed(() =>
-  opensReview(focus.value) || underway(focus.value) ? focus.value : (o.value.reading ?? focus.value),
-);
+const target = computed(() => (opensReview(focus.value) ? focus.value : (o.value.reading ?? focus.value)));
 const studyFirst = computed(
-  () => item(target.value).topic && !opensReview(target.value) && !underway(target.value),
+  () =>
+    item(target.value).topic &&
+    !opensReview(target.value) &&
+    (!underway(target.value) ||
+      o.value.history.some((a) => a.item === target.value && a.openBook && !a.finished && !a.parked)),
 );
 const review = computed(() => ready.value[0]);
 const suggestion = computed(() => {
@@ -116,7 +118,7 @@ function start(id: string) {
         {{ item(target).course }} ·
         {{ opensReview(target) ? "独立复测" : studyFirst ? "知识讲解与例题" : "专题练习" }}
       </div>
-      <h2>{{ item(target).chapter }}</h2>
+      <h2>{{ item(target).chapter === "函数极限" ? "函数与极限" : item(target).chapter }}</h2>
       <p v-if="studyFirst">{{ item(target).topic }}</p>
       <p v-else>第 {{ index(target) }} 题　·　约 {{ minutes(target) }} 分钟</p>
       <div class="row">

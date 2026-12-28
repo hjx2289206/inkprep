@@ -25,23 +25,30 @@ const goal = ref("");
           </small>
         </div>
         <div v-for="(chapter, i) in chapters(course)" :key="chapter">
-          <h3>第 {{ i + 1 }} 章　{{ chapter }}</h3>
+          <h3>第 {{ i + 1 }} 章　{{ chapter === "函数极限" ? "函数与极限" : chapter }}</h3>
           <progress
             :value="lessons(course, chapter).filter((q) => done(q.id)).length"
             :max="lessons(course, chapter).length"
             :aria-label="chapter + '进度'"
           />
-          <template v-for="(q, n) in lessons(course, chapter)" :key="q.id">
+          <template
+            v-for="(topic, n) in [...new Set(lessons(course, chapter).map((q) => q.topic))]"
+            :key="topic"
+          >
             <button
-              v-if="q.topic && q.topic !== lessons(course, chapter)[n - 1]?.topic"
               class="topic"
-              @click="s.readLesson(q.id)"
+              @click="s.readLesson(lessons(course, chapter).find((q) => q.topic === topic)!.id)"
             >
               <BookOpen />
-              {{ q.topic }}
-              <span>讲解与例题</span>
+              {{ i + 1 }}.{{ n + 1 }}　{{ topic }}
+              <span>翻开讲义</span>
             </button>
-            <button class="line" @click="s.open(q.id)">
+            <button
+              v-for="q in lessons(course, chapter).filter((t) => t.topic === topic)"
+              :key="q.id"
+              class="line"
+              @click="s.open(q.id)"
+            >
               <span>第 {{ index(q.id) }} 题　{{ q.title }}</span>
               <small class="right">
                 {{ active(q.id) ? "继续复测" : underway(q.id) ? "继续" : done(q.id) ? "重新练习" : "开始" }}

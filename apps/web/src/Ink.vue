@@ -1,17 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch, watchEffect, nextTick } from "vue";
-import {
-  PenLine,
-  Copy,
-  Trash2,
-  Plus,
-  Minus,
-  GripHorizontal,
-  Maximize,
-  Check,
-  X,
-  LocateFixed,
-} from "lucide-vue-next";
+import { PenLine, Copy, Trash2, Plus, Minus, Maximize, Check, X, LocateFixed } from "lucide-vue-next";
 import type { Paper, Point, Stroke, Block } from "@inkprep/contracts";
 import { blank } from "@inkprep/contracts/paper";
 import { uid, clone, useStudy } from "./store";
@@ -29,14 +18,22 @@ const props = defineProps<{
   label: string;
   diagnostic?: boolean;
   related?: boolean;
+  book?: { tool: number; offset?: number; height?: number; tap?: (e: PointerEvent) => boolean };
 }>();
 const emit = defineEmits<{ change: [paper: Paper]; diagnose: [] }>();
 const s = useStudy();
 const paper = computed(() => props.paper);
 const inspect = computed(() => props.locked && props.diagnostic);
 const tool = ref(inspect.value || props.paper.selection.length ? 3 : 0),
-  color = ref("#272525"),
+  color = ref(props.book ? "#244c9a" : "#272525"),
   width = ref(2.8);
+watch(
+  () => props.book?.tool,
+  (n) => {
+    if (n !== undefined) tool.value = n;
+  },
+  { immediate: true },
+);
 const svg = ref<SVGSVGElement>(),
   frame = ref<HTMLElement>(),
   w = ref(720),
@@ -55,7 +52,7 @@ const read = computed(() => props.locked || (props.infinite && mobile.value));
 const view = computed(() =>
   props.infinite
     ? [...origin.value, w.value / ratio.value, h.value / ratio.value]
-    : [0, 0, 720, shown.value.height],
+    : [0, props.book?.offset ?? 0, 720, props.book?.height ?? shown.value.height],
 );
 const current = ref<Paper>(),
   shown = computed(() => current.value || paper.value);
@@ -70,6 +67,7 @@ const setPaper = (p: Paper) => {
   emit("change", p);
 };
 function change(p: Paper) {
+  if (props.book) return emit("change", p);
   history.push(snapshot());
   if (history.length > 35) history.shift();
   future.length = 0;
@@ -99,12 +97,13 @@ const draw = (l: Stroke) => "M" + l.points.join(" L") + " l0.01 0.01";
 // 同一笔使用落笔时的坐标系，移动过程中不反复读取正在变化的布局。
 let at: (event: PointerEvent) => Point;
 function startPoint(e: PointerEvent) {
-  const { left, top } = svg.value!.getBoundingClientRect();
+  const { left, top, width } = svg.value!.getBoundingClientRect();
   const [x, y] = view.value;
-  const scale = ratio.value;
+  const scale = props.book ? width / 720 : ratio.value;
   at = (ev) => [x + (ev.clientX - left) / scale, y + (ev.clientY - top) / scale];
   return at(e);
 }
+let tapStart: Point | undefined;
 let pointer = -1,
   pan = false,
   last: Point = [0, 0],
@@ -152,6 +151,7 @@ function down(e: PointerEvent) {
   if (!touches.has(e.pointerId)) svg.value!.setPointerCapture(e.pointerId);
   pointer = e.pointerId;
   last = [e.clientX, e.clientY];
+  tapStart = props.book?.tap && tool.value === 0 ? last : undefined;
   if (pan) return;
   const p = startPoint(e);
   current.value = snapshot();
@@ -182,13 +182,14 @@ function move(e: PointerEvent) {
     return;
   }
   if (e.pointerId !== pointer) return;
+  if (tapStart && Math.hypot(e.clientX - tapStart[0], e.clientY - tapStart[1]) > 5) tapStart = undefined;
   if (touches.has(pointer)) touches.set(pointer, [e.clientX, e.clientY]);
   if (pan) {
     const dx = last[0] - e.clientX,
       dy = last[1] - e.clientY;
     if (props.infinite)
       origin.value = [origin.value[0] + dx / ratio.value, origin.value[1] + dy / ratio.value];
-    else (frame.value!.closest(".full") ?? window).scrollBy(0, dy);
+    else (frame.value!.closest(".book-scroll, .full") ?? window).scrollBy(props.book ? dx : 0, dy);
     last = [e.clientX, e.clientY];
     return;
   }
@@ -212,6 +213,11 @@ function end(e: PointerEvent) {
   touches.delete(e.pointerId);
   if (pointer !== e.pointerId) return;
   pointer = -1;
+  if (tapStart && e.type === "pointerup" && props.book?.tap?.(e)) {
+    current.value = undefined;
+    line.value = undefined;
+    return;
+  }
   if (pan) return;
   const p = current.value!;
   if (line.value) {
@@ -384,7 +390,7 @@ function measure({ width, height }: { width: number; height: number }) {
 }
 const observer = new ResizeObserver(([entry]) => measure(entry.contentRect));
 onMounted(() => {
-  measure(frame.value!.getBoundingClientRect());
+  measure({ width: frame.value!.clientWidth, height: frame.value!.clientHeight });
   observer.observe(frame.value!);
 });
 onUnmounted(() => observer.disconnect());
@@ -409,7 +415,7 @@ watch(
 </script>
 <template>
   <div class="ink" :class="{ questionInk: fixed, slack: !fixed && !infinite && !shown.auto }">
-    <div class="inkMenu" ref="menu">
+    <div v-if="!book" class="inkMenu" ref="menu">
       <InkToolbar
         :label="label"
         :infinite="infinite"
@@ -517,7 +523,7 @@ watch(
       class="paper"
       ref="frame"
       :class="{ infinite, fixed }"
-      :style="infinite ? { height: 'max(440px, 68dvh)' } : { aspectRatio: '720 / ' + shown.height }"
+      :style="infinite ? { height: 'max(440px, 68dvh)' } : { aspectRatio: '720 / ' + view[3] }"
     >
       <slot :scale="ratio" />
       <svg
@@ -580,7 +586,7 @@ watch(
         v-for="b in shown.objects"
         :key="b.id"
         :style="{
-          pointerEvents: read ? 'none' : undefined,
+          pointerEvents: read || book ? 'none' : undefined,
           transform:
             'translate(' +
             (b.x - view[0]) * ratio +
@@ -594,12 +600,12 @@ watch(
         @pointermove="shift($event, b)"
         @pointerup="drop"
         @pointercancel="drop"
-        @dblclick="!read && (editing = clone(b))"
+        @dblclick="!read && !book && (editing = clone(b))"
       >
         <span v-if="b.kind === 'text'">{{ b.value }}</span>
         <span v-else v-html="math(b.value)"></span>
         <button
-          v-if="!read"
+          v-if="!read && !book"
           class="plain"
           aria-label="编辑内容"
           @pointerdown.stop
@@ -609,21 +615,19 @@ watch(
         </button>
       </div>
     </div>
-    <div v-if="!infinite && !fixed && !read" class="extend">
+    <div v-if="!book && !infinite && !fixed && !read" class="extend">
       <button @click="change({ ...paper, height: paper.height + 300 })">
         <Plus />
         增加空白
       </button>
       <button
         class="grip"
-        aria-label="拖动虚线"
+        aria-label="调整留白"
         @pointerdown="beginResize"
         @pointermove="resize"
         @pointerup="drop"
         @pointercancel="drop"
-      >
-        <GripHorizontal />
-      </button>
+      />
       <label>
         <input type="checkbox" :checked="paper.auto" @change="change({ ...paper, auto: !paper.auto })" />
         自动扩展

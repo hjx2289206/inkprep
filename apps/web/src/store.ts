@@ -401,6 +401,7 @@ export const useStudy = defineStore("study", () => {
     const current = sheet.value?.id;
     const v = await run({ type: "lesson", item: id });
     if (!v?.lesson || !v.sheet || sheet.value?.id !== current) return;
+    if (reading.value) delete neighbors.value[reading.value.margin];
     for (const x of [v.sheet, ...(v.exercises ?? [])]) neighbors.value[x.id] = x;
     reading.value = { item: id, lesson: v.lesson, margin: v.sheet.id };
   }
