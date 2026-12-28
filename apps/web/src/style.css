@@ -988,6 +988,12 @@ aside h3 {
   article {
     padding-top: 6px;
   }
+  .wide .tools {
+    padding-block: 4px;
+  }
+  .wide .submit {
+    padding-block: 6px;
+  }
   .answers {
     margin-bottom: 10px;
   }

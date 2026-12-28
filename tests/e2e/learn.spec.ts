@@ -243,7 +243,7 @@ test("同轮两台设备交不同选项，先交的冻结，另一份仍可回�
   const other = await newDevice(browser);
   await login(other, email, false);
   await click(other, "继续练习");
-  await expect(other.locator(".answers button")).toHaveCount(4);
+  await expect(other.locator(".choices button")).toHaveCount(4);
   let release!: () => void;
   const wait = new Promise<void>((ready) => (release = ready));
   await other.route("**/api/study", async (route) => {
@@ -251,8 +251,8 @@ test("同轮两台设备交不同选项，先交的冻结，另一份仍可回�
     await route.continue();
   });
   await Promise.all([
-    p.locator(".answers button").nth(2).click(),
-    other.locator(".answers button").nth(1).click(),
+    p.locator(".choices button").nth(2).click(),
+    other.locator(".choices button").nth(1).click(),
   ]);
   await Promise.all([click(p, "提交本题"), click(other, "提交本题")]);
   await expect(p.getByRole("heading", { name: "答对了" })).toBeVisible();
@@ -261,11 +261,11 @@ test("同轮两台设备交不同选项，先交的冻结，另一份仍可回�
   const entry = other.locator("button.line").filter({ hasText: "第 2 题" });
   await expect(entry).toHaveCount(1);
   await entry.click();
-  await expect(other.locator(".answers .selected")).toContainText("C");
+  await expect(other.locator(".choices .selected")).toContainText("C");
   await click(other, "冲突副本 1");
-  await expect(other.locator(".answers .selected")).toContainText("B");
+  await expect(other.locator(".choices .selected")).toContainText("B");
   await click(other, "交卷原稿");
-  await expect(other.locator(".answers .selected")).toContainText("C");
+  await expect(other.locator(".choices .selected")).toContainText("C");
   await expect(other.getByText("答对了 · 看解析")).toBeVisible();
   await click(other, "复习");
   await expect(other.getByText("暂无待复测的题。")).toBeVisible();
@@ -289,7 +289,7 @@ test("分数、选择和整数拒绝无效答案，修改后只冻结一次", as
   await expect(p.getByRole("heading", { name: "答对了" })).toBeVisible();
   await click(p, "下一题");
   await reject("请先选择答案");
-  await p.locator(".answers button").first().click();
+  await p.locator(".choices button").first().click();
   await click(p, "提交本题");
   await expect(p.getByText("已加入复习", { exact: false })).toBeVisible();
   await click(p, "下一题");
@@ -561,16 +561,26 @@ test("随堂题轻点选答、圈画保留原选项，目录可直接跳到章�
   await click(p, "下一节");
   const book = p.locator("dialog.reader");
   await click(p, "练习");
-  const option = book.locator(".choices button").nth(2);
+  const choices = book.locator(".choices button");
+  const option = choices.nth(2);
   await expect(option).toHaveCSS("font-size", "16px");
-  const r = (await option.boundingBox())!;
-  const x = r.x + r.width / 2,
-    y = r.y + r.height / 2;
-  await p.mouse.click(x, y);
+  await expect(choices.locator("span")).toHaveText(["A", "B", "C", "D"]);
+  const boxes = await choices
+    .locator("span")
+    .evaluateAll((letters) => letters.map((letter) => letter.getBoundingClientRect().toJSON()));
+  for (const [i, box] of boxes.entries()) {
+    expect(box.width).toEqual(box.height);
+    expect(box.x).toEqual(boxes[0].x);
+    if (i) expect(box.y).toBeGreaterThan(boxes[i - 1].bottom);
+  }
+  const [a, b, c] = boxes;
+  await p.mouse.click(a.right + 18, a.y + a.height / 2);
+  await expect(choices.first()).toHaveAttribute("aria-pressed", "true");
+  await p.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
   await expect(option).toHaveAttribute("aria-pressed", "true");
-  await p.mouse.move(x - r.width - 16, y);
+  await p.mouse.move(b.x, b.y + b.height / 2);
   await p.mouse.down();
-  await p.mouse.move(x - r.width + 16, y, { steps: 6 });
+  await p.mouse.move(b.right, b.y + b.height / 2, { steps: 6 });
   await p.mouse.up();
   await expect(option).toHaveAttribute("aria-pressed", "true");
   await expect(book.locator(".practice svg.surface path")).toHaveCount(1);

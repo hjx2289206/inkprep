@@ -20,6 +20,7 @@ import type { Item, Paper } from "@inkprep/contracts";
 import { useStudy } from "./store";
 import { useBookZoom } from "./bookZoom";
 import { useWorkbook } from "./workbook";
+import ChoiceList from "./ChoiceList.vue";
 import MathText from "./MathText.vue";
 import Ink from "./Ink.vue";
 import { math } from "./math";
@@ -438,17 +439,14 @@ onUnmounted(() => resize.disconnect());
                 >
                   <h2>{{ t.title }}</h2>
                   <div v-html="math(t.formula)" />
-                  <div v-if="t.options" class="choices">
-                    <button
-                      v-for="(opt, i) in t.options"
-                      :key="i"
-                      :disabled="finished(t)"
-                      :aria-pressed="draft(t).answer === 'ABCD'[i]"
-                      @click="answer(t, 'ABCD'[i])"
-                    >
-                      <span>{{ "ABCD"[i] }}　{{ opt }}</span>
-                    </button>
-                  </div>
+                  <ChoiceList
+                    v-if="t.options"
+                    :options="t.options"
+                    :answer="draft(t).answer"
+                    :height="draft(t).annotation.height"
+                    :locked="finished(t)"
+                    @answer="answer(t, $event)"
+                  />
                 </div>
                 <div class="footline row" v-if="last">
                   <button
@@ -928,21 +926,6 @@ figcaption button {
   font-size: 24px;
   margin: 8px 0;
 }
-.choices {
-  position: absolute;
-  top: 174px;
-  left: 0;
-  right: 0;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
-}
-.choices button {
-  font: 16px var(--serif);
-  height: 68px;
-  border: none;
-  background: none;
-}
 .typeset.compact h2 {
   margin-right: 124px;
   font-size: 19px;
@@ -950,13 +933,6 @@ figcaption button {
 }
 .typeset.compact :deep(.katex-display) {
   font-size: 18px;
-}
-.choices button[aria-pressed="true"] span {
-  padding: 6px 12px;
-  border-radius: 4px;
-  box-shadow: inset 0 -2px var(--accent);
-  color: var(--accent);
-  background: var(--tint);
 }
 .footline {
   bottom: 0;

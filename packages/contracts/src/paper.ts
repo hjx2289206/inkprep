@@ -10,7 +10,8 @@ export function blank(height = 600): Paper {
     auto: true,
   };
 }
-export const choiceHeight = 264;
+// 旧稿的横排选项占 264，竖排四行需要 288。保留旧稿高度以定位原批注。
+export const choiceHeight = 288;
 export function empty(kind?: Item["kind"]): Draft {
   return {
     ...(kind ? { print: "compact" as const } : {}),
