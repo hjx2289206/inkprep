@@ -402,6 +402,8 @@ export const useStudy = defineStore("study", () => {
     const v = await run({ type: "lesson", item: id });
     if (!v?.lesson || !v.sheet || sheet.value?.id !== current) return;
     if (reading.value) delete neighbors.value[reading.value.margin];
+    // 空白讲义可以重新排版。首次落笔后连同版式保存，已有笔迹不挪动。
+    if (!v.sheet.draft.main.strokes.length) v.sheet.draft.print = "compact";
     for (const x of [v.sheet, ...(v.exercises ?? [])]) neighbors.value[x.id] = x;
     reading.value = {
       item: id,

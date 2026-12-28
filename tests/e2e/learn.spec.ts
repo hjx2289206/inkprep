@@ -562,7 +562,7 @@ test("随堂题轻点选答、圈画保留原选项，目录可直接跳到章�
   const book = p.locator("dialog.reader");
   await click(p, "练习");
   const option = book.locator(".choices button").nth(2);
-  await option.waitFor();
+  await expect(option).toHaveCSS("font-size", "16px");
   const r = (await option.boundingBox())!;
   const x = r.x + r.width / 2,
     y = r.y + r.height / 2;
@@ -629,6 +629,9 @@ test("竖屏讲练分别缩放并还原，题面不重新分页", async ({ page:
   await p.setViewportSize({ width: 834, height: 1194 });
   await login(p);
   await click(p, "开始学习");
+  await expect(p.locator(".lesson h2")).toHaveCSS("font-size", "25px");
+  await expect(p.locator(".lesson p").first()).toHaveCSS("font-size", "17px");
+  await expect(p.locator(".lesson .example p").first()).toHaveCSS("font-size", "17px");
   await click(p, "缩小书页");
   await click(p, "练习");
   const book = p.locator(".reader"),

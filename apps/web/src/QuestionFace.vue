@@ -57,9 +57,6 @@ const face = computed(() => {
 .prompt.compact :deep(.katex-display) {
   font-size: 19px;
 }
-.prompt.compact .choices button {
-  font-size: 19px;
-}
 .choices {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -72,7 +69,7 @@ const face = computed(() => {
 .choices button {
   height: 96px;
   padding: 0;
-  font-size: 24px;
+  font-size: 16px;
   background: transparent;
   border: none;
   opacity: 1;
@@ -82,10 +79,11 @@ const face = computed(() => {
 }
 .choices span {
   display: block;
-  width: 100%;
-  border: 1.5px solid var(--line);
+  width: fit-content;
+  margin-inline: auto;
+  border: 1.5px solid transparent;
   border-radius: 7px;
-  padding: 8px 4px;
+  padding: 6px 12px;
 }
 .choices button:enabled:hover span {
   background: var(--tint);

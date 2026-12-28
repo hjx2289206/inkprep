@@ -301,7 +301,10 @@ onUnmounted(() => resize.disconnect());
               label="讲义批注"
               @change="apply([{ area: 'main', paper: $event }])"
             >
-              <div class="lesson" :class="{ compact: book.figure }">
+              <div
+                class="lesson"
+                :class="{ illustrated: book.figure, compact: margin.draft.print === 'compact' }"
+              >
                 <div class="chapter">1.{{ index + 1 }}　{{ q.topic }}</div>
                 <h2>{{ book.title }}</h2>
                 <MathText :text="book.idea" />
@@ -443,7 +446,7 @@ onUnmounted(() => resize.disconnect());
                       :aria-pressed="draft(t).answer === 'ABCD'[i]"
                       @click="answer(t, 'ABCD'[i])"
                     >
-                      {{ "ABCD"[i] }}　{{ opt }}
+                      <span>{{ "ABCD"[i] }}　{{ opt }}</span>
                     </button>
                   </div>
                 </div>
@@ -704,12 +707,12 @@ onUnmounted(() => resize.disconnect());
   color: var(--muted);
 }
 .running.practicing {
-  font: 600 25px var(--serif);
+  font: 600 21px var(--serif);
   color: var(--ink);
   border-color: color-mix(in srgb, var(--gold) 50%, transparent);
 }
 .running.practicing span:last-child {
-  font-size: 20px;
+  font-size: 17px;
   color: var(--gold);
 }
 .running span:last-child {
@@ -745,10 +748,10 @@ onUnmounted(() => resize.disconnect());
   font-size: 22px;
   line-height: 1.83;
 }
-.lesson.compact .rule {
+.lesson.illustrated .rule {
   margin: 12px 0 14px;
 }
-.lesson.compact {
+.lesson.illustrated {
   font-size: 20px;
   line-height: 1.58;
 }
@@ -845,6 +848,29 @@ figcaption input {
 figcaption button {
   font-size: 17px;
 }
+.lesson.compact {
+  font-size: 17px;
+  line-height: 1.8;
+}
+.lesson.compact h2 {
+  font-size: 25px;
+}
+.lesson.compact .chapter,
+.lesson.compact .step span {
+  font-size: 16px;
+}
+.lesson.compact .example {
+  font-size: inherit;
+}
+.lesson.compact :deep(.katex) {
+  font-size: 1.04em;
+}
+.lesson.compact figcaption,
+.lesson.compact figcaption label,
+.lesson.compact figcaption button,
+.lesson.compact .example b {
+  font-size: 15px;
+}
 .problem {
   position: relative;
 }
@@ -862,7 +888,7 @@ figcaption button {
   height: 42px;
 }
 .qhead b {
-  font: 700 21px Georgia;
+  font: 700 17px Georgia;
   color: var(--accent);
 }
 .qhead button,
@@ -870,7 +896,7 @@ figcaption button {
 .footline input {
   position: relative;
   z-index: 2;
-  font-size: 17px;
+  font-size: 15px;
   height: 44px;
 }
 .qhead button,
@@ -912,8 +938,9 @@ figcaption button {
   gap: 12px;
 }
 .choices button {
-  font: 24px var(--serif);
+  font: 16px var(--serif);
   height: 68px;
+  border: none;
   background: none;
 }
 .typeset.compact h2 {
@@ -924,11 +951,10 @@ figcaption button {
 .typeset.compact :deep(.katex-display) {
   font-size: 18px;
 }
-.typeset.compact .choices button {
-  font-size: 19px;
-}
-.choices button[aria-pressed="true"] {
-  border-color: var(--accent);
+.choices button[aria-pressed="true"] span {
+  padding: 6px 12px;
+  border-radius: 4px;
+  box-shadow: inset 0 -2px var(--accent);
   color: var(--accent);
   background: var(--tint);
 }
@@ -945,11 +971,11 @@ figcaption button {
   font: 16px system-ui;
 }
 .picked {
-  font-size: 18px;
+  font-size: 15px;
   color: var(--muted);
 }
 .footline .verify {
-  font: 600 18px var(--serif);
+  font: 600 16px var(--serif);
   padding: 0 12px;
 }
 .next {
@@ -1001,6 +1027,12 @@ figcaption button {
 .help {
   width: min(416px, 96vw);
   padding: 26px;
+}
+.help h2 {
+  font-size: 21px;
+}
+.help :deep(.equation) {
+  font-size: 16px;
 }
 .help .right {
   float: right;
