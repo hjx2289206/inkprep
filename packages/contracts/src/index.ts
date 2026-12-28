@@ -170,7 +170,7 @@ export const actions = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("open"),
     item,
-    mode: z.enum(["practice", "review", "again", "book"]),
+    mode: z.enum(["practice", "review", "again", "book", "current"]),
   }),
   z.object({ type: z.literal("lesson"), item }),
   z.object({ type: z.literal("history"), id }),

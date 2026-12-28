@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { Problem, question } from "./content";
 import { apply, lessonAttempts, lookup, lastReview, studyDay, view, type State, type Outcome } from "./study";
-import type { Action, View } from "@inkprep/contracts";
+import type { Action, Sheet, View } from "@inkprep/contracts";
 export const hash = (input: string) => createHash("sha256").update(input).digest("hex");
 export function connect(name = "inkprep_dev") {
   const database = process.env.PGHOST ? process.env.PGDATABASE : name;
@@ -94,15 +94,27 @@ export async function findReceipt(
   owner: string,
   id: string,
   key: string,
+  saving = false,
 ): Promise<Outcome> {
+  // 书页操作仅授权保存该次已返回的题稿，不能借它请求解析、导师或别题。
+  if (saving) {
+    const [lesson] = await tx`select 1 from events where owner=${owner} and op=${key}
+      and kind='lesson' and (outcome->'exercises') ? ${id}`;
+    if (lesson) return { receipt: key, annotations: true };
+  }
   const [row] =
-    await tx`select outcome from events where owner=${owner} and kind in ('submit','history','note','excerpt')
+    await tx`select outcome from events where owner=${owner} and kind in ('submit','history','note','excerpt','open')
  and outcome->>'id'=${id} and outcome->>'receipt'=${key}`;
   if (!row) throw new Problem("请从学习记录重新打开旧稿", 409);
   return row.outcome;
 }
 export function execute(s: State, cmd: Command, now: number, proof?: Outcome) {
   const result = apply(s, cmd.action, now, proof);
+  if (cmd.action.type === "lesson") {
+    result.exercises = lessonAttempts(s, cmd.action.item)
+      .filter((a) => a.finished)
+      .map((a) => a.id);
+  }
   const sheet = s.sheets.find((x) => x.id === result.id);
   const attempt = sheet?.attempt;
   if (sheet?.source) {
@@ -112,13 +124,25 @@ export function execute(s: State, cmd: Command, now: number, proof?: Outcome) {
     else throw new Problem("请重新打开笔记", 409);
   }
   if (attempt?.finished || attempt?.parked) {
-    if (cmd.action.type === "history" || cmd.action.type === "submit") {
+    const restore = cmd.action.type === "open" && cmd.action.mode === "current";
+    if (restore || (cmd.action.type === "save" && proof?.annotations)) result.annotations = true;
+    if (restore || cmd.action.type === "history" || cmd.action.type === "submit") {
       result.receipt = randomUUID();
       result.afterReview = lastReview(s, attempt.item)?.id;
     } else if (!s.email || proof) result.receipt = proof?.receipt ?? randomUUID();
     else throw new Problem("请从学习记录打开旧稿", 409);
   }
   return result;
+}
+function practiceDraft(x: Sheet, receipt: string): Sheet {
+  return {
+    id: x.id,
+    revision: x.revision,
+    draft: x.draft,
+    receipt,
+    copies: [],
+    attempt: { ...x.attempt!, hints: [], feedback: [] },
+  };
 }
 export function output(s: State, now: number, id?: string, result?: Outcome, cmd?: Command) {
   const selected = s.sheets.find((x) => x.id === (result?.id ?? id));
@@ -128,11 +152,18 @@ export function output(s: State, now: number, id?: string, result?: Outcome, cmd
   if (cmd?.action.type === "lesson") {
     // 旧操作重放时，仍要按当前复测与作答状态检查。
     const current = lessonAttempts(s, cmd.action.item);
-    if (current.some((a) => !a.openBook)) throw new Problem("请重新打开讲义", 409);
-    reply.exercises = current.map((a) => lookup(s, a.id));
+    reply.exercises = current.map((a) => {
+      if (a.finished ? !result?.exercises?.includes(a.id) : !a.openBook)
+        throw new Problem("请重新打开讲义", 409);
+      const x = lookup(s, a.id);
+      return a.finished ? practiceDraft(x, cmd.op) : x;
+    });
     reply.lesson = lessons[question(cmd.action.item).topic];
   }
-  if (reply.sheet && result?.receipt) reply.sheet = { ...reply.sheet, receipt: result.receipt };
+  if (reply.sheet && result?.receipt)
+    reply.sheet = result.annotations
+      ? practiceDraft(reply.sheet, result.receipt)
+      : { ...reply.sheet, receipt: result.receipt };
   return {
     ...reply,
     conflict: result?.conflict,
@@ -169,7 +200,8 @@ export function repository(sql: DB) {
       const before = new Map(s.sheets.map((x) => [x.id, JSON.stringify(x)]));
       const profile = JSON.stringify(s.profile);
       const key = cmd.action.type === "late" ? cmd.action.after : cmd.receipt;
-      const proof = key && selected ? await findReceipt(tx, owner, selected, key) : undefined;
+      const proof =
+        key && selected ? await findReceipt(tx, owner, selected, key, cmd.action.type === "save") : undefined;
       const result = execute(s, cmd, now, proof);
       if (cmd.action.type === "open" && cmd.action.mode === "review") {
         await tx`delete from model_grants where details->>'id' in (select id::text from sheets where owner=${owner} and (item_version=${cmd.action.item} or summary#>>'{source,item}'=${cmd.action.item}))`;

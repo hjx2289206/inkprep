@@ -17,6 +17,7 @@ import {
   ChevronRight,
 } from "lucide-vue-next";
 import type { Item, Paper } from "@inkprep/contracts";
+import { hasInk } from "./inkGeometry";
 import { useStudy } from "./store";
 import { useBookZoom } from "./bookZoom";
 import { useWorkbook } from "./workbook";
@@ -43,8 +44,8 @@ const {
   record,
   pages,
   canUndo,
-  viewSubmitted,
-  isOriginal,
+  clearInk,
+  explain,
   pending,
   auto,
   feedback,
@@ -147,8 +148,7 @@ async function leave(next?: Item) {
 }
 async function detail(t: Item) {
   if (!(await saved())) return;
-  const a = record(t);
-  if (a?.finished) await s.history(a.id);
+  if (finished(t)) await s.open(t.id);
   else await s.run({ type: "open", item: t.id, mode: "book" }, true);
 }
 function escape() {
@@ -417,17 +417,6 @@ onUnmounted(() => resize.disconnect());
                     <Lightbulb />
                     提示
                   </button>
-                  <button v-else-if="!sheet(t)" class="plain right" @click="viewSubmitted(t, true)">
-                    回看原稿
-                  </button>
-                  <button
-                    v-else
-                    class="plain right"
-                    :class="{ resume: isOriginal(t) }"
-                    @click="viewSubmitted(t, !isOriginal(t))"
-                  >
-                    {{ isOriginal(t) ? "继续批注" : "交卷原稿" }}
-                  </button>
                 </div>
                 <div
                   v-if="!offset"
@@ -449,13 +438,17 @@ onUnmounted(() => resize.disconnect());
                   />
                 </div>
                 <div class="footline row" v-if="last">
-                  <button
-                    v-if="!finished(t) || (sheet(t) && !isOriginal(t))"
-                    class="plain"
-                    :aria-label="'第 ' + number(t) + ' 题增加空白'"
-                    @click="expand(t)"
-                  >
+                  <button class="plain" :aria-label="'第 ' + number(t) + ' 题增加空白'" @click="expand(t)">
                     <Plus />
+                  </button>
+                  <button
+                    v-if="hasInk(draft(t))"
+                    class="plain clear-ink"
+                    :aria-label="'清除第 ' + number(t) + ' 题批注'"
+                    @click="clearInk(t)"
+                  >
+                    <Eraser />
+                    清除批注
                   </button>
                   <template v-if="!finished(t)">
                     <span v-if="t.options" class="picked right">
@@ -477,21 +470,23 @@ onUnmounted(() => resize.disconnect());
                       {{ t.kind === "written" ? "交卷" : "核对" }}
                     </button>
                   </template>
-                  <template v-else-if="sheet(t)?.solution">
+                  <template v-else>
                     <span v-if="draft(t).answer && t.kind !== 'written'" class="picked">
                       我的答案　{{ draft(t).answer }}
                     </span>
-                    <span v-if="isOriginal(t)" class="right picked">原稿只读</span>
-                    <button v-else class="plain right" @click="detail(t)">单题订正</button>
-                    <button class="plain" @click="feedback = t">
+                    <button v-if="t.kind === 'written'" class="plain right" @click="detail(t)">
+                      检查步骤
+                    </button>
+                    <button
+                      class="plain"
+                      :class="{ right: t.kind !== 'written' }"
+                      :disabled="s.busy || s.offline"
+                      @click="explain(t)"
+                    >
                       查看解法
                       <ChevronRight />
                     </button>
                   </template>
-                  <button v-else class="plain right" @click="viewSubmitted(t, false)">
-                    查看作答与批注
-                    <ChevronRight />
-                  </button>
                 </div>
               </div>
               <div class="folio">—　{{ n + 1 }}　—</div>
@@ -901,8 +896,8 @@ figcaption button {
   border: none;
   background: transparent;
 }
-.qhead .resume {
-  background: var(--tint);
+.footline button.clear-ink {
+  color: var(--muted);
 }
 .qhead svg,
 .footline svg {

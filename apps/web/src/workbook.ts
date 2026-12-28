@@ -1,6 +1,7 @@
 import { computed, reactive, ref, shallowRef } from "vue";
 import type { Draft, Item, Paper, Sheet, Stroke } from "@inkprep/contracts";
 import { bookDraft } from "@inkprep/contracts/paper";
+import { clearQuestion } from "./inkGeometry";
 import { useStudy } from "./store";
 import { paginate, row, translate, type Piece } from "./bookPages";
 
@@ -18,27 +19,15 @@ export function useWorkbook(items: Item[], marginId: string) {
   const fresh = reactive<Record<string, Draft>>({});
   for (const q of items) fresh[q.id] = bookDraft(q.kind);
   const margin = computed(() => s.neighbors[marginId]);
-  const record = (q: Item) => s.overview!.history.findLast((a) => a.item === q.id && !a.parked);
-  // 已交稿的访问范围只限本次提交或主动回看。沿用同步队列更新过的版本和查看凭据。
-  const opened = reactive(new Set<string>());
-  const frozen = reactive(new Set<string>());
+  const record = (q: Item) =>
+    s.overview!.history.findLast((a) => a.item === q.id && a.mode === "practice" && !a.parked);
   function sheet(q: Item) {
     const a = record(q);
-    if (!a || (a.finished && !opened.has(a.id))) return;
+    if (!a) return;
     return s.sheet?.id === a.id ? s.sheet : s.neighbors[a.id];
   }
-  function disclose(x: Sheet, original = false) {
-    s.neighbors[x.id] = x;
-    opened.add(x.id);
-    if (original) frozen.add(x.id);
-  }
-  const isOriginal = (q: Item) => frozen.has(record(q)?.id ?? "");
-  const writable = (q: Item) => !record(q)?.finished || (!!sheet(q) && !isOriginal(q));
-  const draft = (q: Item) => {
-    const x = sheet(q);
-    if (isOriginal(q) && x?.snapshot) return x.snapshot;
-    return pending.get(q.id) ?? x?.draft ?? fresh[q.id];
-  };
+  const writable = (q: Item) => !record(q)?.finished || !!sheet(q);
+  const draft = (q: Item) => pending.get(q.id) ?? sheet(q)?.draft ?? fresh[q.id];
   const pages = computed(() => paginate(items, draft));
   const current = computed(() => feedback.value && sheet(feedback.value));
 
@@ -91,7 +80,8 @@ export function useWorkbook(items: Item[], marginId: string) {
     for (const { item, area, paper } of edits) {
       const d = item ? draft(item) : margin.value.draft;
       before.push({ item, area, paper: d[area] });
-      d[area] = paper;
+      // 撤销清除可恢复笔迹，但已确认的清除版本不能倒退。
+      d[area] = paper.generation < d[area].generation ? { ...paper, generation: d[area].generation } : paper;
       dirty.add(item);
     }
     if (remember) previous.value = [...previous.value.slice(-34), before];
@@ -160,7 +150,7 @@ export function useWorkbook(items: Item[], marginId: string) {
       const v = await s.run(type === "hint" ? { type, ...key } : { type, ...key, draft: x.draft, skip });
       if (!v?.sheet || v.conflict || s.reading?.margin !== marginId) return;
       if (type === "submit") {
-        disclose(v.sheet);
+        s.neighbors[x.id] = v.sheet;
         fresh[q.id] = bookDraft(q.kind);
         previous.value = previous.value
           .map((group) => group.filter((e) => e.item?.id !== q.id))
@@ -171,21 +161,18 @@ export function useWorkbook(items: Item[], marginId: string) {
       acting.value = false;
     }
   }
-  async function viewSubmitted(q: Item, original: boolean) {
-    const a = record(q);
-    if (!a?.finished) return;
-    if (sheet(q)) {
-      if (original) frozen.add(a.id);
-      else frozen.delete(a.id);
-      return;
-    }
-    if (!(await saved())) return;
-    const v = await s.history(a.id, false);
-    if (v?.sheet?.id === a.id && s.reading?.margin === marginId) disclose(v.sheet, original);
+  function clearInk(item: Item) {
+    apply(clearQuestion(draft(item)).map((edit) => ({ item, ...edit })));
+  }
+  async function explain(q: Item) {
+    const x = sheet(q);
+    if (!x?.attempt?.finished || !(await saved())) return;
+    const v = await s.history(x.id, false);
+    if (v?.sheet?.id === x.id && s.reading?.margin === marginId) feedback.value = q;
   }
   return {
-    viewSubmitted,
-    isOriginal,
+    clearInk,
+    explain,
     acting,
     draft,
     sheet,

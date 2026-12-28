@@ -383,7 +383,7 @@ export const useStudy = defineStore("study", () => {
     if (!sheet.value && page.value === from) window.scrollTo(0, y);
   }
   async function open(id: string, mode: "practice" | "again" | "review" = "practice") {
-    return run({ type: "open", item: id, mode }, true);
+    return run({ type: "open", item: id, mode: mode === "practice" ? "current" : mode }, true);
   }
   function topicAttempts(id: string) {
     const o = overview.value!;

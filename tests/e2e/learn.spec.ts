@@ -507,8 +507,7 @@ test("课程按节直达整页练习，页边跨题面一笔可擦除、撤销�
   await click(phone, "合上讲义");
   await click(phone, "继续学习");
   await click(phone, "练习");
-  await expect(phone.locator(".practice svg.surface path")).toHaveCount(0);
-  await click(phone, "回看原稿");
+  await expect(button(phone, "回看原稿")).toHaveCount(0);
   await expect(phone.locator(".practice svg.surface path")).toHaveAttribute("d", full!);
   await phone.close();
 });
@@ -590,7 +589,7 @@ test("随堂题轻点选答、圈画保留原选项，目录可直接跳到章�
   await expect(book.locator(".running").first()).toContainText("1.8");
 });
 
-test("交卷后原页连续批注，重开和切换交卷原稿时答案与笔迹分开", async ({ page: p, browser }) => {
+test("交卷后自动恢复批注，清除可取消和撤销，不动其他题与答案", async ({ page: p, browser }) => {
   await p.setViewportSize({ width: 900, height: 1300 });
   const email = await login(p);
   await click(p, "开始学习");
@@ -609,27 +608,39 @@ test("交卷后原页连续批注，重开和切换交卷原稿时答案与笔�
   await expect(paths).toHaveCount(1);
   await write(p, "练习纸 1", 248);
   await click(p, "第 1 题增加空白");
-  await click(p, "交卷原稿");
-  await expect(paths).toHaveCount(1);
-  await expect(paths).toHaveAttribute("d", ink!);
-  await write(p, "练习纸 1", 265);
-  await expect(paths).toHaveCount(1);
-  await click(p, "继续批注");
-  await expect(paths).toHaveCount(2);
+  await expect(button(p, "交卷原稿")).toHaveCount(0);
+  await write(p, "练习纸 1", 570);
+  await expect(paths).toHaveCount(3);
+  const second = await paths.last().getAttribute("d");
   await click(p, "合上讲义");
   await expect(reader).toHaveCount(0);
   const other = await newDevice(browser);
+  await other.setViewportSize({ width: 900, height: 1300 });
   await login(other, email, false);
   await click(other, "继续学习");
   await click(other, "练习");
-  await click(other, "查看作答与批注");
   const strokes = other.locator(".reader svg.surface path");
-  await expect(strokes).toHaveCount(2);
+  await expect(strokes).toHaveCount(3);
+  await expect(strokes.first()).toHaveAttribute("d", ink!);
   await expect(other.locator(".picked").first()).toContainText("1/2");
-  await click(other, "交卷原稿");
-  await expect(strokes).toHaveAttribute("d", ink!);
-  await click(other, "继续批注");
-  await expect(strokes).toHaveCount(2);
+  const clear = async (accept: boolean) => {
+    other.once("dialog", (d) => (accept ? d.accept() : d.dismiss()));
+    await click(other, "清除第 1 题批注");
+  };
+  await clear(false);
+  await expect(strokes).toHaveCount(3);
+  await clear(true);
+  await expect(strokes).toHaveAttribute("d", second!);
+  await click(other, "撤销");
+  await expect(strokes).toHaveCount(3);
+  await clear(true);
+  await click(other, "合上讲义");
+  await click(other, "继续学习");
+  await click(other, "练习");
+  await expect(strokes).toHaveAttribute("d", second!);
+  await expect(other.locator(".picked").first()).toContainText("1/2");
+  await click(other, "查看解法");
+  await expect(other.getByRole("heading", { name: "答对了" })).toBeVisible();
   await other.close();
 });
 

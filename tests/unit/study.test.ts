@@ -50,6 +50,7 @@ async function client() {
     assert.equal(r.statusCode, status, r.body);
     const v = r.json() as View;
     if (v.sheet?.receipt) receipts.set(v.sheet.id, v.sheet.receipt);
+    for (const x of v.exercises ?? []) if (x.receipt) receipts.set(x.id, x.receipt);
     return v;
   };
 }
@@ -482,7 +483,48 @@ test("同节共享书页，翻书只改变本节未交的练习", async () => {
   const read = await send({ type: "lesson", item: "sine.v1" });
   const other = await send({ type: "lesson", item: "variant.v1" });
   assert.equal(read.sheet?.id, other.sheet?.id);
-  assert.deepEqual(read.exercises!.map((x) => x.attempt?.openBook), [true, true]);
+  assert.deepEqual(
+    read.exercises!.map((x) => x.attempt?.openBook),
+    [true, true],
+  );
   assert.equal(first.sheet!.attempt!.help, 0);
   assert.ok(!(await send(open)).sheet!.attempt!.openBook);
+});
+
+test("日常批注自动恢复不推迟复测，复测完成后仍回到日常练习", async () => {
+  const send = await client();
+  time = monday;
+  const lesson = { type: "lesson", item } as const;
+  const x = (await send({ ...open, mode: "book" })).sheet!;
+  const first = await send(submit(x.id, "0"));
+  time += day / 2;
+  const restore = await send(lesson);
+  const saved = restore.exercises![0];
+  assert.equal(saved.id, x.id);
+  assert.equal(saved.solution, undefined);
+  assert.equal(saved.snapshot, undefined);
+  assert.ok(saved.receipt);
+  const draft = saved.draft;
+  draft.main.height += 48;
+  const edit = { type: "save", id: x.id, revision: saved.revision, draft } as const;
+  await send(edit, 409, randomUUID(), false);
+  const updated = await send(edit);
+  assert.equal(updated.sheet?.solution, undefined);
+  assert.equal(updated.overview.due[item], first.overview.due[item]);
+  const current = await send({ ...open, mode: "current" });
+  assert.equal(current.sheet?.draft.main.height, draft.main.height);
+  assert.equal(current.sheet?.solution, undefined);
+  assert.equal(current.overview.due[item], monday + day);
+  time = monday + day;
+  const review = (await send({ ...open, mode: "review" })).sheet!;
+  assert.notEqual(review.id, x.id);
+  assert.equal(review.draft.answer, "");
+  await send(lesson, 409);
+  await send(submit(review.id, "1/2"));
+  const after = await send(lesson);
+  assert.equal(after.exercises?.length, 1);
+  assert.equal(after.exercises![0].id, x.id);
+  assert.equal(after.exercises![0].draft.answer, "0");
+  assert.equal(after.exercises![0].draft.main.height, draft.main.height);
+  assert.equal(after.overview.due[item], undefined);
 });

@@ -144,6 +144,10 @@ function start(s: State, act: Extract<Action, { type: "open" }>, now: number) {
   const rounds = s.sheets.filter((x) => x.attempt?.item === item);
   const review = active(s, item);
   if (review) return review;
+  if (mode === "current") {
+    const current = rounds.findLast((x) => x.attempt?.mode === "practice" && !x.attempt.parked);
+    if (current) return current;
+  }
   if (mode === "review") {
     if (!p.due[item] || now < p.due[item])
       throw new Problem("还没到复测时间", 409);
@@ -186,6 +190,8 @@ export type Outcome = {
   receipt?: string;
   afterReview?: string;
   revised?: string;
+  exercises?: string[];
+  annotations?: boolean;
 };
 export function lastReview(s: State, item: string) {
   return s.sheets.findLast(
@@ -195,14 +201,16 @@ export function lastReview(s: State, item: string) {
       x.attempt.finished,
   )?.attempt;
 }
-// 翻讲义时只核实同一知识点正在进行的练习，不发放本题提示或参考解法。
+// 同题的复测卷单独保存，不能取代书上最后一次普通练习。
 export function lessonAttempts(s: State, item: string) {
   const topic = question(item).topic;
-  const pending = s.sheets.flatMap(({ attempt: a }) =>
-    a && !a.finished && !a.parked && items.some((q) => q.id === a.item && q.topic === topic) ? [a] : [],
-  );
-  if (pending.some((a) => a.mode === "review")) throw new Problem("这部分正在复测，交卷后再看讲解。", 409);
-  return pending;
+  const current = new Map<string, NonNullable<SheetHeader["attempt"]>>();
+  for (const { attempt: a } of s.sheets) {
+    if (!a || a.parked || question(a.item).topic !== topic) continue;
+    if (a.mode === "practice") current.set(a.item, a);
+    else if (!a.finished) throw new Problem("这部分正在复测，交卷后再看讲解。", 409);
+  }
+  return [...current.values()];
 }
 export function apply(
   s: State,
@@ -228,7 +236,7 @@ export function apply(
     arr.includes(name) ? arr.filter((x) => x !== name) : [...arr, name];
   switch (act.type) {
     case "lesson": {
-      for (const a of lessonAttempts(s, act.item)) a.openBook = true;
+      for (const a of lessonAttempts(s, act.item)) if (!a.finished) a.openBook = true;
       p.reading = act.item;
       // 同节多道题共用正文批注。阅读和划线不产生作答轮次。
       const topic = question(act.item).topic;
