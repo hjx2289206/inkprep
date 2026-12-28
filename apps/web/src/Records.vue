@@ -121,6 +121,9 @@ const wrong = computed(() =>
   </template>
 </template>
 <style scoped>
+select {
+  max-width: 62%;
+}
 .metrics {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

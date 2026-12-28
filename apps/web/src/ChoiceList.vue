@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlineMath from "./InlineMath.vue";
 import { choiceHeight } from "@inkprep/contracts/paper";
 
 defineProps<{
@@ -24,7 +25,7 @@ const letters = "ABCD";
       @click="emit('answer', letters[i])"
     >
       <span>{{ letters[i] }}</span>
-      {{ option }}
+      <div><InlineMath :text="option" /></div>
     </button>
   </div>
 </template>
@@ -53,7 +54,7 @@ const letters = "ABCD";
 .choices button:enabled {
   pointer-events: auto;
 }
-.choices span {
+.choices button > span {
   display: grid;
   place-items: center;
   width: 28px;
@@ -65,10 +66,10 @@ const letters = "ABCD";
     600 15px Georgia,
     serif;
 }
-.choices button:enabled:hover span {
+.choices button:enabled:hover > span {
   border-color: var(--choice-color);
 }
-.choices button.selected span {
+.choices button.selected > span {
   color: var(--paper);
   border-color: var(--choice-color);
   background: var(--choice-color);

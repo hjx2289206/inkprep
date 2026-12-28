@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlineMath from "./InlineMath.vue";
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import {
   ArrowLeft,
@@ -178,7 +179,7 @@ onUnmounted(() => resize.disconnect());
         "
       >
         <List />
-        <span>{{ courseLabel(q) }}</span>
+        <span>{{ q.course }}</span>
       </button>
       <div class="zoom row">
         <button
@@ -238,7 +239,7 @@ onUnmounted(() => resize.disconnect());
     </div>
     <div v-if="menu || options" class="shade" @click="menu = options = false" />
     <div v-if="menu" class="fly directory">
-      <small>第 {{ q.chapterNumber }} 章</small>
+      <small>{{ q.private ? courseLabel(q) + " · " : "" }}第 {{ q.chapterNumber }} 章</small>
       <h2>{{ title }}</h2>
       <button
         v-for="(t, n) in topics"
@@ -426,7 +427,7 @@ onUnmounted(() => resize.disconnect());
                     compact: draft(t).print === 'compact',
                   }"
                 >
-                  <h2>{{ t.title }}</h2>
+                  <h2><InlineMath :text="t.title" /></h2>
                   <div v-html="math(t.formula)" />
                   <ChoiceList
                     v-if="t.options"
@@ -542,7 +543,7 @@ onUnmounted(() => resize.disconnect());
         <template v-else>
           <h3>提示 {{ solution.hints.length }} / {{ feedback.hintCount }}</h3>
           <div v-for="(hint, i) in solution.hints" :key="i">
-            <p>{{ typeof hint === "string" ? hint : hint.text }}</p>
+            <p><InlineMath :text="typeof hint === 'string' ? hint : hint.text" /></p>
             <MathText v-if="typeof hint !== 'string' && hint.formula" :text="'$$' + hint.formula + '$$'" />
           </div>
           <div class="row wrap">
@@ -602,6 +603,18 @@ onUnmounted(() => resize.disconnect());
 }
 .barline .contents {
   font: 600 18px var(--serif);
+}
+.contents span,
+.running span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.contents span {
+  max-width: calc(50vw - 365px);
+}
+.running {
+  gap: 16px;
 }
 .barline svg {
   width: 21px;

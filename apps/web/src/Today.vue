@@ -167,7 +167,11 @@ function start(id: string) {
         <h2>
           {{
             review
-              ? item(review).chapter + " · " + ready.length + " 题"
+              ? (item(review).private ? item(review).source + " · " : "") +
+                item(review).chapter +
+                " · " +
+                ready.length +
+                " 题"
               : due.length
                 ? "下一次复测"
                 : "暂无到期复测"

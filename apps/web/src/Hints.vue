@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlineMath from "./InlineMath.vue";
 import { computed } from "vue";
 import type { Hint } from "@inkprep/contracts";
 import { math } from "./math";
@@ -18,7 +19,7 @@ const waiting = computed(() => s.hinting.has(a.value.id));
         <i v-for="i in count" :key="i" :class="{ seen: i <= steps.length }" />
       </div>
     </div>
-    <p class="lead">{{ current.text }}</p>
+    <p class="lead"><InlineMath :text="current.text" /></p>
     <div v-if="current.formula" class="equation" v-html="math(current.formula)" />
   </template>
   <template v-if="!a.finished">
@@ -38,7 +39,7 @@ const waiting = computed(() => s.hinting.has(a.value.id));
       <p>
         <b class="purple">提示 {{ i + 1 }}</b>
         <br />
-        {{ h.text }}
+        <InlineMath :text="h.text" />
       </p>
       <div class="equation" v-if="h.formula" v-html="math(h.formula)"></div>
     </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlineMath from "./InlineMath.vue";
 import { computed } from "vue";
 import type { Item, Paper } from "@inkprep/contracts";
 import ChoiceList from "./ChoiceList.vue";
@@ -33,7 +34,7 @@ const face = computed(() => {
     v-slot="{ scale }"
   >
     <div class="prompt" :class="{ compact }" :style="{ transform: 'scale(' + scale + ')' }">
-      <h2>{{ item.title }}</h2>
+      <h2><InlineMath :text="item.title" /></h2>
       <div v-html="math(item.formula)" />
       <ChoiceList
         v-if="item.options"

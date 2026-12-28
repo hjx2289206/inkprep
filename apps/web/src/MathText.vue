@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlineMath from "./InlineMath.vue";
 import { math } from "./math";
 defineProps<{ text: string }>();
 </script>
@@ -10,10 +11,7 @@ defineProps<{ text: string }>();
       v-html="math(line.slice(2, -2))"
     />
     <p v-else>
-      <template v-for="(part, j) in line.split('$')" :key="j">
-        <span v-if="j % 2" v-html="math(part, false)" />
-        <template v-else>{{ part }}</template>
-      </template>
+      <InlineMath :text="line" />
     </p>
   </template>
 </template>

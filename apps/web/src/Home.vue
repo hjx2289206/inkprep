@@ -5,7 +5,7 @@ import { BookOpen, PenLine, Sparkles, X } from "lucide-vue-next";
 import Today from "./Today.vue";
 import Records from "./Records.vue";
 import { useLearning, sections, versionLabel } from "./learning";
-const { s, o, courses, lessons, done, active, focus } = useLearning();
+const { s, o, courses, lessons, done, active, focus, item } = useLearning();
 const goal = ref("");
 const picker = ref<HTMLDialogElement>();
 const chosen = ref("");
@@ -145,7 +145,8 @@ function select(chapterId: string) {
         <Sparkles />
         题旁辅导
       </h3>
-      <p>
+      <p v-if="item(focus).private">这本书可以看分步提示，交卷后再对照解法。</p>
+      <p v-else>
         {{ o.provider && o.ai ? "交卷后，在题旁提问。" : "文字导师暂未开启。练习时可先看老师写好的提示。" }}
       </p>
       <button @click="s.open(focus)">去练习</button>
@@ -181,7 +182,8 @@ function select(chapterId: string) {
   --purple: #86dace;
 }
 .subject {
-  letter-spacing: 0.17em;
+  overflow-wrap: anywhere;
+  letter-spacing: 0.08em;
   color: var(--purple);
   font-weight: 600;
 }
