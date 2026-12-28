@@ -4,6 +4,7 @@ export type Question = Item & {
   steps: (Hint & { formula: string })[];
   solution: string;
 };
+const tex = String.raw;
 const course = "高等数学",
   chapter = "函数极限";
 export const questions: Question[] = [
@@ -131,6 +132,136 @@ $$2|x-1|<2\delta=\varepsilon.$$
     solution: String.raw`分子分母都除以 $n$，把随 $n$ 增大的部分化成常数。
 $$\frac{2n+1}{n+2}=\frac{2+1/n}{1+2/n}$$
 当 $n\to\infty$ 时，$1/n$ 和 $2/n$ 都趋于 $0$。分母趋于 $1$，极限为 $2$。`,
+  },
+  {
+    id: "near.v1",
+    course,
+    chapter,
+    topic: "函数在一点的极限",
+    title: "当 x 趋近于 2 时，求函数的极限",
+    formula: tex`f(x)=\begin{cases}3x-1,&x\ne 2,\\0,&x=2.\end{cases}`,
+    kind: "integer",
+    key: "5",
+    steps: [{ text: "沿着两侧靠近时，用的是哪一行？", formula: tex`0<|x-2|\implies x\ne 2` }],
+    solution: tex`去掉 $x=2$ 这一点，附近的值都在直线上。左右极限相同。
+$$\lim_{x\to 2}f(x)=3\times2-1=5$$`,
+  },
+  {
+    id: "rational.v1",
+    course,
+    chapter,
+    topic: "函数在一点的极限",
+    title: "求极限",
+    formula: tex`\lim_{x\to 0}\frac{\sqrt{4+3x}-2}{x}`,
+    kind: "fraction",
+    key: "3/4",
+    steps: [{ text: "先确定乘上共轭式后分子剩下多少。", formula: tex`(\sqrt{4+3x}-2)(\sqrt{4+3x}+2)=3x` }],
+    solution: tex`分子、分母同乘共轭式并约去 $x$。分子中的系数 $3$ 要保留。
+$$\lim_{x\to0}\frac{3}{\sqrt{4+3x}+2}=\frac34$$`,
+  },
+  {
+    id: "reverse.v1",
+    course,
+    chapter,
+    topic: "代数式的极限",
+    title: "求极限，注意分母的符号",
+    formula: tex`\lim_{x\to4}\frac{x^2-16}{4-x}`,
+    kind: "integer",
+    key: "-8",
+    steps: [{ text: "把分母改写成和分子里的因子相同的顺序。", formula: tex`4-x=-(x-4)` }],
+    solution: tex`当 $x\ne4$ 时，分子可以拆成两个一次因式。
+$$\frac{(x-4)(x+4)}{-(x-4)}=-(x+4)\to -8$$`,
+  },
+  {
+    id: "delta.v1",
+    course,
+    chapter,
+    topic: "极限的定义",
+    title: "若要求函数值的误差小于 0.12，求最大允许的 δ",
+    formula: tex`0<|x-2|<\delta\implies|4x-8|<0.12`,
+    kind: "fraction",
+    key: "3/100",
+    steps: [{ text: "误差是自变量距离的几倍？请用分数作答。", formula: tex`|4x-8|=4|x-2|` }],
+    solution: tex`将误差上界除以 $4$。若再增大范围，取 $|x-2|=0.03$ 就会违反要求。
+$$\delta_{\max}=\frac{0.12}{4}=\frac{3}{100}$$`,
+  },
+  {
+    id: "join.v1",
+    course,
+    chapter,
+    topic: "分段函数的连续性",
+    title: "若函数在 x = 1 处连续，求 a",
+    formula: tex`f(x)=\begin{cases}2x+3,&x<1,\\ax-2,&x\ge1.\end{cases}`,
+    kind: "integer",
+    key: "7",
+    steps: [{ text: "左侧靠近时，函数值趋向多少？", formula: tex`\lim_{x\to1^-}f(x)=2+3` }],
+    solution: tex`右极限与函数值均为 $a-2$。连续要求两侧极限等于该值。
+$$a-2=5\implies a=7$$`,
+  },
+  {
+    id: "hole.v1",
+    course,
+    chapter,
+    topic: "分段函数的连续性",
+    title: "在 x = 3 处补什么值才能让函数连续？",
+    formula: tex`f(x)=\frac{x^2+x-12}{x-3}\quad(x\ne3)`,
+    kind: "integer",
+    key: "7",
+    steps: [{ text: "把分子分解为两个一次因式。", formula: tex`x^2+x-12=(x-3)(x+4)` }],
+    solution: tex`在 $3$ 附近除去 $3$ 后，函数与直线 $y=x+4$ 一致。
+$$f(3)=\lim_{x\to3}(x+4)=7$$`,
+  },
+  {
+    id: "highest.v1",
+    course,
+    chapter,
+    topic: "数列的收敛",
+    title: "求数列极限",
+    formula: tex`\lim_{n\to\infty}\frac{5n^2+n-2}{3n^2+4}`,
+    kind: "fraction",
+    key: "5/3",
+    steps: [{ text: "分子分母同除以分母的最高次幂。", formula: tex`\frac{5+1/n-2/n^2}{3+4/n^2}` }],
+    solution: tex`含 $1/n$ 或 $1/n^2$ 的项均趋于零。
+$$\lim_{n\to\infty}\frac{5+1/n-2/n^2}{3+4/n^2}=\frac53$$`,
+  },
+  {
+    id: "bound.v1",
+    course,
+    chapter,
+    topic: "数列的收敛",
+    title: "求极限，考虑奇偶项的取值范围",
+    formula: tex`\lim_{n\to\infty}\frac{2n+(-1)^n}{n}`,
+    kind: "integer",
+    key: "2",
+    steps: [{ text: "将上下界都除以正数 n。", formula: tex`-1\le(-1)^n\le1` }],
+    solution: tex`上下界的极限相同，由夹逼准则可得原极限为 $2$。
+$$2-\frac1n\le 2+\frac{(-1)^n}{n}\le2+\frac1n$$`,
+  },
+  {
+    id: "combine.v1",
+    course,
+    chapter,
+    topic: "章末综合",
+    title: "求极限",
+    formula: tex`\lim_{x\to 0}\frac{\sin(2x)}{\sqrt{1+3x}-1}`,
+    kind: "fraction",
+    key: "4/3",
+    steps: [{ text: "先有理化分母，保留正弦与角的比值。", formula: tex`(\sqrt{1+3x}-1)(\sqrt{1+3x}+1)=3x` }],
+    solution: tex`分母有理化后拆成两部分。第一部分由重要极限可知趋于 $1$。
+$$\frac{\sin(2x)}{2x}\cdot\frac{2(\sqrt{1+3x}+1)}{3}\to\frac43$$`,
+  },
+  {
+    id: "patch.v1",
+    course,
+    chapter,
+    topic: "章末综合",
+    title: "使函数在原点连续，求 b",
+    formula: tex`f(x)=\begin{cases}\frac{\sin(6x)}{3x},&x\ne0,\\b+3,&x=0.\end{cases}`,
+    kind: "integer",
+    key: "-1",
+    steps: [{ text: "先求非零点趋近原点时的极限。", formula: tex`\frac{\sin(6x)}{3x}=2\frac{\sin(6x)}{6x}` }],
+    solution: tex`两侧极限都为 $2$，令原点的函数值等于这个极限。
+$$b+3=2\implies b=-1$$`,
   },
 ];
 export const items: Item[] = questions.map(
