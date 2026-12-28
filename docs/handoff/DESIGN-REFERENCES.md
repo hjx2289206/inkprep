@@ -4,6 +4,8 @@
 
 ## 辅导书与首页 v2
 
+首章试用以最新反馈为准。下图中的题间虚线、手柄和拖动提示全部隐藏，保留连续白纸和自动加纸。
+
 [首页](../../private/design/book-v2/today.png) · [横屏讲练](../../private/design/book-v2/landscape.png) · [竖屏书写](../../private/design/book-v2/portrait.png) · [生图提示词](../../private/design/book-v2/prompts.md)。内置生图共三次，全为原创文字描述。图中的公式、题号、笔迹与日期仅示意，产品使用实际内容。开卷与独立复测分开，行为以[规格 002](../specs/002-first-release.md#平板书写与讲练顺序)为准。
 
 清华大学出版社公开样章，下载验证后只查看版面，不入库、不随应用分发。下列页码为 PDF 页序。
