@@ -71,7 +71,10 @@ test("关闭 AI，核对漏系数、交卷后复核与隔天独立复练", async
   await expect(p.locator("details[open] path")).toHaveCount(1);
   await click(p, "这条记录不适用");
   await expect(p.getByText("已标记不适用")).toBeVisible();
-  p.once("dialog", (d) => d.accept());
+  await click(p, "清除本题批注");
+  await expect(p.locator(".surface path")).toHaveCount(0);
+  await click(p, "撤销清除");
+  await expect(p.locator(".surface path")).toHaveCount(1);
   await click(p, "清除本题批注");
   await expect(p.locator(".surface path")).toHaveCount(0);
   await clock(p, monday + 86400000);
@@ -175,6 +178,13 @@ test("一个账号两个目标，今日安排跨设备、章节进度和凌晨�
   await click(p, "开始练习");
   await expect(p.getByText("选择极限值")).toBeVisible();
   await click(p, "C 4");
+  await click(p, "返回");
+  await click(p, "添加任务");
+  await p.locator(".plan").getByText("函数极限 · 第 2 题", { exact: false }).click();
+  await click(p, "撤回移出");
+  await click(p, "完成安排");
+  await p.locator(".plan").getByText("函数极限 · 第 2 题", { exact: false }).click();
+  await expect(p.locator(".choices .selected")).toContainText("C");
   await click(p, "提交本题");
   await expect(p.getByRole("heading", { name: "答对了" })).toBeVisible();
   await click(p, "蒙对了");
@@ -606,7 +616,7 @@ test("随堂题轻点选答、圈画保留原选项，目录可直接跳到章�
   await expect(book.locator(".running").first()).toContainText("1.8");
 });
 
-test("交卷后自动恢复批注，清除可取消和撤销，不动其他题与答案", async ({ page: p, browser }) => {
+test("交卷前后直接清除和撤销，批注自动恢复，不动其他题与答案", async ({ page: p, browser }) => {
   await p.setViewportSize({ width: 900, height: 1300 });
   const email = await login(p);
   await click(p, "开始学习");
@@ -616,6 +626,11 @@ test("交卷后自动恢复批注，清除可取消和撤销，不动其他题�
   await write(p, "练习纸 1", 220);
   const ink = await paths.getAttribute("d");
   await reader.getByLabel("第 1 题答案").fill("1/2");
+  await click(p, "清除第 1 题批注");
+  await expect(paths).toHaveCount(0);
+  await expect(reader.getByLabel("第 1 题答案")).toHaveValue("1/2");
+  await click(p, "撤销");
+  await expect(paths).toHaveAttribute("d", ink!);
   await click(p, "核对");
   await expect(reader.getByRole("heading", { name: "答对了" })).toBeVisible();
   await click(p, "关闭讲解");
@@ -640,17 +655,11 @@ test("交卷后自动恢复批注，清除可取消和撤销，不动其他题�
   await expect(strokes).toHaveCount(3);
   await expect(strokes.first()).toHaveAttribute("d", ink!);
   await expect(other.locator(".picked").first()).toContainText("1/2");
-  const clear = async (accept: boolean) => {
-    other.once("dialog", (d) => (accept ? d.accept() : d.dismiss()));
-    await click(other, "清除第 1 题批注");
-  };
-  await clear(false);
-  await expect(strokes).toHaveCount(3);
-  await clear(true);
+  await click(other, "清除第 1 题批注");
   await expect(strokes).toHaveAttribute("d", second!);
   await click(other, "撤销");
   await expect(strokes).toHaveCount(3);
-  await clear(true);
+  await click(other, "清除第 1 题批注");
   await click(other, "合上讲义");
   await click(other, "继续学习");
   await click(other, "练习");

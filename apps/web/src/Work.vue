@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import Notebook from "./Notebook.vue";
-import { ref, computed, watch } from "vue";
+import { ref, computed, shallowRef, watch } from "vue";
 import {
   ArrowLeft,
   Check,
@@ -34,6 +34,10 @@ const panel = ref(false),
   annotate = ref(false);
 const copy = ref(-1);
 const cleared = ref(0);
+const removedInk = shallowRef<{ area: "main" | "annotation"; strokes: Paper["strokes"] }[]>();
+watch([() => s.editions[x.value.id], () => a.value?.finished, copy], () => {
+  removedInk.value = undefined;
+});
 const draft = computed(() => (copy.value >= 0 ? x.value.copies[copy.value] : x.value.draft));
 const edition = computed(() =>
   [s.editions[x.value.id] ?? 0, !!a.value?.finished, copy.value, cleared.value].join("/"),
@@ -41,8 +45,15 @@ const edition = computed(() =>
 const readonly = computed(() => copy.value >= 0 || a.value?.parked);
 function clearInk() {
   const edits = clearQuestion(draft.value);
-  if (!edits.length) return;
+  removedInk.value = edits.map(({ area }) => ({ area, strokes: draft.value[area].strokes }));
   for (const { area, paper } of edits) draft.value[area] = paper;
+  cleared.value++;
+  s.changed();
+}
+function undoClear() {
+  if (!removedInk.value) return;
+  for (const { area, strokes } of removedInk.value) draft.value[area].strokes = strokes;
+  removedInk.value = undefined;
   cleared.value++;
   s.changed();
 }
@@ -80,6 +91,7 @@ const result = computed(() =>
         : "再想一想",
 );
 function update(area: "main" | "scratch" | "annotation", paper: Paper) {
+  if (area !== "scratch") removedInk.value = undefined;
   x.value.draft[area] = paper;
   s.changed();
 }
@@ -250,6 +262,9 @@ async function resume() {
           <div v-if="!readonly" class="row wrap minor">
             <button v-if="hasInk(draft)" class="plain" :disabled="s.busy" @click="clearInk">
               清除本题批注
+            </button>
+            <button v-else-if="removedInk" class="plain" :disabled="s.busy" @click="undoClear">
+              撤销清除
             </button>
             <button
               v-if="!a.finished && !review"

@@ -57,7 +57,6 @@ export function hasInk(d: Draft) {
 }
 
 export function clearQuestion(d: Draft) {
-  if (!confirm("清除本题题面和演算区的所有手写批注？")) return [];
   return (["annotation", "main"] as const)
     .filter((area) => d[area].strokes.length)
     .map((area) => ({

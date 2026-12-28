@@ -59,8 +59,6 @@ function budget(value: string) {
 }
 const removed = ref("");
 async function plan(id: string, include: boolean) {
-  if (!include && underway(id) && !confirm("从今日移出「" + label(id) + "」，保留当前草稿和学习记录。"))
-    return;
   const v = await s.run({ type: "plan", item: id, include });
   if (v) removed.value = include ? "" : id;
 }
