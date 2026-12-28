@@ -1,5 +1,5 @@
 import { computed } from "vue";
-import type { Overview } from "@inkprep/contracts";
+import type { Overview, Item } from "@inkprep/contracts";
 import { useStudy } from "./store";
 
 type RecordItem = Overview["history"][number];
@@ -20,6 +20,12 @@ export function support(a: RecordItem) {
   if (a.openBook) return "随堂练习";
   if (a.finished && a.correct !== null) return "独立作答";
   return "";
+}
+
+export function sections(chapter: Item[]) {
+  const seen = new Set<string>();
+  const topics = chapter.filter((q) => !seen.has(q.topic) && seen.add(q.topic));
+  return topics.sort((a, b) => Number(a.topic === "章末综合") - Number(b.topic === "章末综合"));
 }
 
 export function useLearning() {

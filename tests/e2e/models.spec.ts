@@ -1,4 +1,4 @@
-import { test, expect, login, newDevice, button, click, write, lasso } from "./study";
+import { choose, test, expect, login, newDevice, button, click, write, lasso } from "./study";
 
 test("直接交手写原稿，回看保留形状和墨色，全程不请求模型", async ({ page: p }) => {
   const calls: string[] = [];
@@ -7,7 +7,7 @@ test("直接交手写原稿，回看保留形状和墨色，全程不请求模�
   });
   await login(p);
   await click(p, "课程");
-  await p.getByText("第 3 题", { exact: false }).click();
+  await choose(p, 3);
   await write(p, "解答");
   const line = p.locator("svg[aria-label=解答] path");
   const original = await line.evaluate((el) =>
@@ -47,7 +47,7 @@ test("提交前只给分步提示，交卷后才可向文字导师发问（模�
 test("仅授权手动输入的文字核对，核对后继续本轮练习（模拟）", async ({ page: p }) => {
   await login(p);
   await click(p, "课程");
-  await p.getByText("第 3 题", { exact: false }).click();
+  await choose(p, 3);
   await write(p, "解答");
   await lasso(p, "解答");
   await click(p, "检查这一步");
@@ -108,7 +108,7 @@ test("首屏、前端包和提示响应都不包含未领取提示或参考解�
 test("修改步骤文字后丢弃迟到意见，重开也不计核对（模拟）", async ({ page: p }) => {
   await login(p);
   await click(p, "课程");
-  await p.getByText("第 3 题", { exact: false }).click();
+  await choose(p, 3);
   await write(p, "解答");
   await lasso(p, "解答");
   await click(p, "检查这一步");
@@ -142,7 +142,7 @@ test("修改步骤文字后丢弃迟到意见，重开也不计核对（模拟�
   await completed;
   await expect(field).toHaveValue("sin(3x) ~ 3x");
   await click(p, "返回");
-  await p.getByText("第 3 题", { exact: false }).click();
+  await choose(p, 3);
   await click(p, "辅导");
   await expect(p.getByText("核对过步骤", { exact: true })).toHaveCount(0);
   await expect(p.getByText("提交前 · AI 核对意见")).toHaveCount(0);
@@ -190,10 +190,9 @@ test("直接插入中英文和公式，跨端保留换行与次序", async ({ pa
 test("整章与数学基础样题的每步提示与交卷解法都有排版公式", async ({ page: p }) => {
   await p.goto("/");
   await click(p, "体验样课");
-  for (const [i, count] of [3, 2, 2, 1, 2, ...Array(11).fill(1)].entries()) {
+  for (const [i, count] of [3, 2, 2, 1, 2, ...Array(13).fill(1)].entries()) {
     await click(p, "课程");
-    const course = p.getByRole("region", { name: i === 15 ? "数学基础" : "高等数学" });
-    await course.getByText("第 " + (i === 15 ? 1 : i + 1) + " 题", { exact: false }).click();
+    await choose(p, i === 17 ? 1 : i + 1, i === 17 ? "数学基础" : "高等数学");
     await click(p, "辅导");
     for (let n = 1; n <= count; n++) {
       await click(p, n === 1 ? "看提示" : "再提示一步");

@@ -1,4 +1,4 @@
-import { test, expect, login, newDevice, button, click, write } from "./study";
+import { choose, test, expect, login, newDevice, button, click, write } from "./study";
 import { randomUUID } from "node:crypto";
 
 test("局域网 HTTP 环境下游客能书写，切课保留，刷新后清空", async ({ page: p }) => {
@@ -11,9 +11,9 @@ test("局域网 HTTP 环境下游客能书写，切课保留，刷新后清空",
   await click(p, "看提示");
   await expect(p.getByText("看过提示")).toBeVisible();
   await click(p, "课程");
-  await p.getByRole("region", { name: "数学基础" }).getByText("第 1 题", { exact: false }).click();
+  await choose(p, 1, "数学基础");
   await click(p, "课程");
-  await p.getByRole("region", { name: "高等数学" }).getByText("第 1 题", { exact: false }).click();
+  await choose(p, 1, "高等数学");
   await expect(p.locator(".surface path")).toHaveCount(1);
   await p.reload();
   await click(p, "体验样课");
@@ -213,7 +213,7 @@ test("一份草稿撤权时只移除对应队列，另一题原样续传", async
   await p.context().setOffline(false);
   await expect(p.locator(".work")).toHaveCount(0);
   await click(p, "课程");
-  await p.getByText("第 2 题", { exact: false }).click();
+  await choose(p, 2);
   await expect(p.locator("svg[aria-label=题面] path")).toHaveCount(1);
   expect(denied).toBe(1);
   expect(kept).toBe(1);

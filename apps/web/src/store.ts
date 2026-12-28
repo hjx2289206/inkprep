@@ -25,7 +25,7 @@ export const useStudy = defineStore("study", () => {
     guest = ref(""),
     overview = ref<Overview>(),
     sheet = ref<Sheet>();
-  const reading = ref<{ item: string; lesson: Lesson; margin: string }>();
+  const reading = ref<{ item: string; lesson: Lesson; margin: string; practice: boolean }>();
   const page = ref("今日"),
     notice = ref(""),
     busy = ref(false),
@@ -392,7 +392,7 @@ export const useStudy = defineStore("study", () => {
       (a) => !a.finished && !a.parked && o.items.some((q) => q.id === a.item && q.topic === topic),
     );
   }
-  async function readLesson(id: string) {
+  async function readLesson(id: string, practice = false) {
     const attempts = topicAttempts(id);
     if (attempts.some((a) => a.mode === "review")) {
       notice.value = "这部分正在复测，交卷后再看讲解。";
@@ -403,7 +403,7 @@ export const useStudy = defineStore("study", () => {
     if (!v?.lesson || !v.sheet || sheet.value?.id !== current) return;
     if (reading.value) delete neighbors.value[reading.value.margin];
     for (const x of [v.sheet, ...(v.exercises ?? [])]) neighbors.value[x.id] = x;
-    reading.value = { item: id, lesson: v.lesson, margin: v.sheet.id };
+    reading.value = { item: id, lesson: v.lesson, margin: v.sheet.id, practice };
   }
   async function history(id: string) {
     const o = overview.value!;

@@ -69,3 +69,8 @@ export async function lasso(p: Page, label: string, offset = 80) {
   await p.mouse.up();
   await expect(p.getByText("已圈选 1 笔")).toBeVisible();
 }
+
+export async function choose(p: Page, n: number, course = "高等数学") {
+  await p.getByRole("region", { name: course }).getByRole("button", { name: "按题号练习" }).click();
+  await click(p, "第 " + n + " 题");
+}

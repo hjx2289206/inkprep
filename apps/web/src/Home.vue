@@ -1,63 +1,106 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, computed } from "vue";
 import Library from "./Library.vue";
-import { BookOpen, ChevronRight, Sparkles } from "lucide-vue-next";
+import { BookOpen, PenLine, Sparkles, X } from "lucide-vue-next";
 import Today from "./Today.vue";
 import Records from "./Records.vue";
-import { useLearning } from "./learning";
-const { s, o, courses, chapters, lessons, done, active, underway, index, focus } = useLearning();
+import { useLearning, sections } from "./learning";
+const { s, o, courses, chapters, lessons, done, active, focus } = useLearning();
 const goal = ref("");
+const picker = ref<HTMLDialogElement>();
+const chosen = ref("");
+const volumes = computed(() =>
+  courses.value.map((course) => ({
+    course,
+    parts: chapters(course).map((chapter) => {
+      const entries = lessons(course, chapter);
+      const topics = sections(entries).map((q) => {
+        const set = entries.filter((t) => t.topic === q.topic);
+        return {
+          q,
+          count: set.length,
+          finished: set.filter((t) => done(t.id)).length,
+          review: set.find((t) => active(t.id)),
+          current: set.some((t) => t.id === o.value.reading),
+        };
+      });
+      return { chapter, entries, topics };
+    }),
+  })),
+);
+function select(course: string) {
+  chosen.value = course;
+  picker.value?.showModal();
+}
 </script>
 <template>
   <Today v-if="s.page === '今日'" />
   <template v-else>
     <h1>{{ s.page }}</h1>
     <template v-if="s.page === '课程'">
-      <div class="row">
-        <button @click="s.go('资料库')">资料库与笔记</button>
-        <button @click="s.go('我的')">学习目标</button>
+      <div class="row links">
+        <button class="plain" @click="s.go('资料库')">资料库与笔记</button>
+        <button class="plain" @click="s.go('我的')">学习目标</button>
       </div>
-      <section class="card" v-for="course in courses" :key="course" :aria-label="course">
+      <section class="volume" v-for="{ course, parts } in volumes" :key="course" :aria-label="course">
         <div class="row">
-          <h2>{{ course }}</h2>
-          <small class="right">
-            已练 {{ lessons(course).filter((q) => done(q.id)).length }} / {{ lessons(course).length }} 题
-          </small>
+          <span class="subject">{{ course }}</span>
         </div>
-        <div v-for="(chapter, i) in chapters(course)" :key="chapter">
-          <h3>第 {{ i + 1 }} 章　{{ chapter === "函数极限" ? "函数与极限" : chapter }}</h3>
+        <div v-for="({ chapter, entries, topics }, i) in parts" :key="chapter">
+          <div class="row">
+            <h2>第 {{ i + 1 }} 章　{{ chapter === "函数极限" ? "函数与极限" : chapter }}</h2>
+            <small class="right">
+              {{ entries.filter((q) => done(q.id)).length }} / {{ entries.length }} 题
+            </small>
+          </div>
           <progress
-            :value="lessons(course, chapter).filter((q) => done(q.id)).length"
-            :max="lessons(course, chapter).length"
+            :value="entries.filter((q) => done(q.id)).length"
+            :max="entries.length"
             :aria-label="chapter + '进度'"
           />
-          <template
-            v-for="(topic, n) in [...new Set(lessons(course, chapter).map((q) => q.topic))]"
-            :key="topic"
+          <div
+            class="topic"
+            v-for="({ q, count, finished, review, current }, n) in topics"
+            :key="q.topic"
+            :class="{ current }"
           >
-            <button
-              class="topic"
-              @click="s.readLesson(lessons(course, chapter).find((q) => q.topic === topic)!.id)"
-            >
-              <BookOpen />
-              {{ i + 1 }}.{{ n + 1 }}　{{ topic }}
-              <span>翻开讲义</span>
+            <button class="plain entry" @click="review ? s.open(review.id, 'review') : s.readLesson(q.id)">
+              <em>{{ i + 1 }}.{{ n + 1 }}</em>
+              <span>{{ q.topic }}</span>
             </button>
-            <button
-              v-for="q in lessons(course, chapter).filter((t) => t.topic === topic)"
-              :key="q.id"
-              class="line"
-              @click="s.open(q.id)"
-            >
-              <span>第 {{ index(q.id) }} 题　{{ q.title }}</span>
-              <small class="right">
-                {{ active(q.id) ? "继续复测" : underway(q.id) ? "继续" : done(q.id) ? "重新练习" : "开始" }}
-              </small>
-              <ChevronRight />
-            </button>
-          </template>
+            <button class="plain" v-if="review" @click="s.open(review.id, 'review')">继续复测</button>
+            <template v-else>
+              <button class="plain" @click="s.readLesson(q.id)">
+                <BookOpen />
+                {{ current ? "续读" : "讲解" }}
+              </button>
+              <button class="plain" @click="s.readLesson(q.id, true)">
+                <PenLine />
+                练习
+                <small>{{ finished }}/{{ count }}</small>
+              </button>
+            </template>
+          </div>
         </div>
+        <div class="row"><button class="plain right" @click="select(course)">按题号练习</button></div>
       </section>
+      <dialog ref="picker" class="picker">
+        <div class="row">
+          <h2>{{ chosen }}</h2>
+          <button class="plain right" aria-label="关闭选题" @click="picker?.close()"><X /></button>
+        </div>
+        <div class="numbers">
+          <button
+            v-for="(q, i) in lessons(chosen)"
+            :key="q.id"
+            :aria-label="'第 ' + (i + 1) + ' 题'"
+            :class="{ selected: done(q.id) }"
+            @click="s.open(q.id)"
+          >
+            {{ i + 1 }}
+          </button>
+        </div>
+      </dialog>
     </template>
     <template v-if="s.page === '我的'">
       <section class="card">
@@ -107,33 +150,113 @@ const goal = ref("");
 </template>
 
 <style scoped>
-.topic {
-  padding: 10px 0;
-  margin-top: 16px;
-  justify-content: flex-start;
-  width: 100%;
-  border: none;
+.links {
+  justify-content: flex-end;
+  margin: -48px 0 20px;
+}
+.links button,
+.volume .plain {
+  font-size: 14px;
+  color: var(--muted);
+}
+.volume {
+  margin: 18px auto 26px;
+  background: var(--paper);
+  padding: 24px clamp(16px, 4vw, 54px) 36px;
+  box-shadow: 0 2px 9px #1c1c1210;
+}
+.volume h2 {
+  font: 700 clamp(21px, 3vw, 30px)/1.45 var(--serif);
+  margin: 8px 0;
+}
+.subject {
+  letter-spacing: 0.17em;
   color: var(--purple);
   font-weight: 600;
 }
-.topic span {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 400;
+.topic {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 68px;
 }
-.topic + .line {
-  padding-left: 26px;
+.topic + .topic {
+  border-top: 1px solid var(--line);
 }
-
+.topic button {
+  padding-inline: 4px;
+}
+.topic .entry {
+  font: 600 19px var(--serif);
+  color: var(--ink);
+  flex: 1;
+  text-align: left;
+  justify-content: flex-start;
+  white-space: normal;
+  gap: 20px;
+}
+.entry em {
+  font: italic 19px Georgia;
+  color: var(--purple);
+}
+.current .entry,
+.topic button:hover {
+  color: var(--purple);
+}
+.topic small {
+  font: 14px Georgia;
+}
 progress {
   width: 100%;
-  height: 5px;
-  accent-color: var(--ink);
+  height: 4px;
+  accent-color: var(--purple);
   display: block;
-  margin-top: 14px;
+  margin: 6px 0 12px;
 }
-.line small {
-  flex-shrink: 0;
+.picker {
+  width: min(430px, 93vw);
+  padding: 24px;
+  color: var(--ink);
+  background: var(--paper);
+  border: none;
+  border-radius: 12px;
+}
+.picker::backdrop {
+  background: #231f1e40;
+}
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+  margin-top: 18px;
+}
+@media (max-width: 620px) {
+  .volume {
+    padding: 12px 13px 18px;
+  }
+  .links {
+    gap: 0;
+  }
+  .links button {
+    font-size: 13px;
+    padding: 3px 8px;
+  }
+  .topic {
+    gap: 5px;
+  }
+  .topic .entry {
+    font-size: 16px;
+    gap: 8px;
+  }
+  .entry em {
+    font-size: 16px;
+  }
+  .topic svg,
+  .topic small {
+    display: none;
+  }
+  .volume small {
+    font-size: 12px;
+  }
 }
 </style>
