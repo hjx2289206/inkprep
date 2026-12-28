@@ -40,7 +40,8 @@ const {
   record,
   pages,
   canUndo,
-  original,
+  viewSubmitted,
+  isOriginal,
   pending,
   auto,
   feedback,
@@ -375,8 +376,17 @@ onUnmounted(() => resize.disconnect());
                     <Lightbulb />
                     提示
                   </button>
-                  <button v-else-if="!sheet(t)" class="plain right" @click="original(t)">回看原稿</button>
-                  <small v-else class="right">已交卷</small>
+                  <button v-else-if="!sheet(t)" class="plain right" @click="viewSubmitted(t, true)">
+                    回看原稿
+                  </button>
+                  <button
+                    v-else
+                    class="plain right"
+                    :class="{ resume: isOriginal(t) }"
+                    @click="viewSubmitted(t, !isOriginal(t))"
+                  >
+                    {{ isOriginal(t) ? "继续批注" : "交卷原稿" }}
+                  </button>
                 </div>
                 <div v-if="!offset" class="typeset" :class="{ compact: draft(t).annotation.height === 160 }">
                   <h2>{{ t.title }}</h2>
@@ -394,10 +404,15 @@ onUnmounted(() => resize.disconnect());
                   </div>
                 </div>
                 <div class="footline row" v-if="last">
+                  <button
+                    v-if="!finished(t) || (sheet(t) && !isOriginal(t))"
+                    class="plain"
+                    :aria-label="'第 ' + number(t) + ' 题增加空白'"
+                    @click="expand(t)"
+                  >
+                    <Plus />
+                  </button>
                   <template v-if="!finished(t)">
-                    <button class="plain" :aria-label="'第 ' + number(t) + ' 题增加空白'" @click="expand(t)">
-                      <Plus />
-                    </button>
                     <span v-if="t.options" class="picked right">
                       {{ draft(t).answer ? "已选 " + draft(t).answer : "轻点选项作答" }}
                     </span>
@@ -421,14 +436,15 @@ onUnmounted(() => resize.disconnect());
                     <span v-if="draft(t).answer && t.kind !== 'written'" class="picked">
                       我的答案　{{ draft(t).answer }}
                     </span>
-                    <button class="plain right" @click="detail(t)">订正</button>
+                    <span v-if="isOriginal(t)" class="right picked">原稿只读</span>
+                    <button v-else class="plain right" @click="detail(t)">单题订正</button>
                     <button class="plain" @click="feedback = t">
                       查看解法
                       <ChevronRight />
                     </button>
                   </template>
-                  <button v-else class="plain right" @click="detail(t)">
-                    查看这次作答
+                  <button v-else class="plain right" @click="viewSubmitted(t, false)">
+                    查看作答与批注
                     <ChevronRight />
                   </button>
                 </div>
@@ -796,6 +812,9 @@ figcaption button {
   color: var(--accent);
   border: none;
   background: transparent;
+}
+.qhead .resume {
+  background: var(--tint);
 }
 .qhead svg,
 .footline svg {

@@ -19,16 +19,25 @@ export function useWorkbook(items: Item[], marginId: string) {
   for (const q of items) fresh[q.id] = bookDraft(q.kind);
   const margin = computed(() => s.neighbors[marginId]);
   const record = (q: Item) => s.overview!.history.findLast((a) => a.item === q.id && !a.parked);
-  // 已交卷的原稿只在本次交卷或主动取回后显示，不沿用相邻练习的缓存。
-  const originals = reactive(new Map<string, Sheet>());
+  // 已交稿的访问范围只限本次提交或主动回看。沿用同步队列更新过的版本和查看凭据。
+  const opened = reactive(new Set<string>());
+  const frozen = reactive(new Set<string>());
   function sheet(q: Item) {
     const a = record(q);
-    if (a?.finished) return originals.get(a.id);
-    return a && (s.sheet?.id === a.id ? s.sheet : s.neighbors[a.id]);
+    if (!a || (a.finished && !opened.has(a.id))) return;
+    return s.sheet?.id === a.id ? s.sheet : s.neighbors[a.id];
   }
+  function disclose(x: Sheet, original = false) {
+    s.neighbors[x.id] = x;
+    opened.add(x.id);
+    if (original) frozen.add(x.id);
+  }
+  const isOriginal = (q: Item) => frozen.has(record(q)?.id ?? "");
+  const writable = (q: Item) => !record(q)?.finished || (!!sheet(q) && !isOriginal(q));
   const draft = (q: Item) => {
     const x = sheet(q);
-    return pending.get(q.id) ?? x?.snapshot ?? x?.draft ?? fresh[q.id];
+    if (isOriginal(q) && x?.snapshot) return x.snapshot;
+    return pending.get(q.id) ?? x?.draft ?? fresh[q.id];
   };
   const pages = computed(() => paginate(items, draft));
   const current = computed(() => feedback.value && sheet(feedback.value));
@@ -76,7 +85,7 @@ export function useWorkbook(items: Item[], marginId: string) {
     return s.flush();
   }
   function apply(edits: Edit[], remember = true) {
-    if (!edits.length) return;
+    if (!edits.length || edits.some((e) => e.item && !writable(e.item))) return;
     const before: Edit[] = [];
     const dirty = new Set<Item | undefined>();
     for (const { item, area, paper } of edits) {
@@ -89,7 +98,9 @@ export function useWorkbook(items: Item[], marginId: string) {
     dirty.forEach(save);
   }
   const undoIndex = (practice: boolean) =>
-    previous.value.findLastIndex((group) => !!group[0].item === practice);
+    previous.value.findLastIndex(
+      (group) => !!group[0].item === practice && group.every((e) => !e.item || writable(e.item)),
+    );
   function undo(practice: boolean) {
     const i = undoIndex(practice);
     if (i < 0) return;
@@ -105,7 +116,7 @@ export function useWorkbook(items: Item[], marginId: string) {
     const y = line.points[0][1];
     const part = parts.findLast((p) => p.top <= y) ?? parts[0];
     const { item, top, start, offset } = part;
-    if (record(item)?.finished) return;
+    if (!writable(item)) return;
     // 一笔跨过题干和下方空白时，整笔按演算区原点保存，允许负坐标。
     const area = !offset && line.points.every(([, v]) => v < start) ? "annotation" : "main";
     const stroke = translate(line, area === "annotation" ? -top : offset - start);
@@ -121,7 +132,7 @@ export function useWorkbook(items: Item[], marginId: string) {
   function erase(parts: Piece[], removed: Set<string>) {
     const edits: Edit[] = [];
     for (const { item } of parts) {
-      if (record(item)?.finished) continue;
+      if (!writable(item)) continue;
       for (const area of ["annotation", "main"] as const) {
         const p = draft(item)[area];
         const strokes = p.strokes.filter((l) => !removed.has(l.id));
@@ -149,7 +160,7 @@ export function useWorkbook(items: Item[], marginId: string) {
       const v = await s.run(type === "hint" ? { type, ...key } : { type, ...key, draft: x.draft, skip });
       if (!v?.sheet || v.conflict || s.reading?.margin !== marginId) return;
       if (type === "submit") {
-        originals.set(x.id, v.sheet);
+        disclose(v.sheet);
         fresh[q.id] = bookDraft(q.kind);
         previous.value = previous.value
           .map((group) => group.filter((e) => e.item?.id !== q.id))
@@ -160,14 +171,21 @@ export function useWorkbook(items: Item[], marginId: string) {
       acting.value = false;
     }
   }
-  async function original(q: Item) {
+  async function viewSubmitted(q: Item, original: boolean) {
     const a = record(q);
-    if (!a?.finished || !(await saved())) return;
+    if (!a?.finished) return;
+    if (sheet(q)) {
+      if (original) frozen.add(a.id);
+      else frozen.delete(a.id);
+      return;
+    }
+    if (!(await saved())) return;
     const v = await s.history(a.id, false);
-    if (v?.sheet?.id === a.id && s.reading?.margin === marginId) originals.set(a.id, v.sheet);
+    if (v?.sheet?.id === a.id && s.reading?.margin === marginId) disclose(v.sheet, original);
   }
   return {
-    original,
+    viewSubmitted,
+    isOriginal,
     acting,
     draft,
     sheet,
