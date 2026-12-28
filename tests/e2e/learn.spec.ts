@@ -450,6 +450,13 @@ test("讲解与练习分别翻阅，保留批注与随堂手写，跨设备续�
   await click(p, "核对");
   await expect(book.getByRole("heading", { name: "答对了" })).toBeVisible();
   await click(p, "关闭讲解");
+  await click(p, "合上讲义");
+  await clock(p, monday + 43200000);
+  await click(p, "继续学习");
+  await click(p, "练习");
+  await expect(path).toHaveAttribute("d", ink!);
+  await write(p, "练习纸 1", 276);
+  await expect(path).toHaveCount(2);
   await clock(p, monday + 86400000);
   await click(p, "合上讲义");
   await click(p, "今日");
@@ -457,6 +464,16 @@ test("讲解与练习分别翻阅，保留批注与随堂手写，跨设备续�
   await expect(p.locator("svg[aria-label=草稿纸] path")).toHaveCount(0);
   await click(p, "辅导");
   await expect(button(p, "看知识讲解与例题")).toHaveCount(0);
+  await click(p, "关闭辅导");
+  await write(p);
+  await p.getByPlaceholder("填写整数或分数").fill("1/2");
+  await click(p, "提交本题");
+  await expect(p.getByRole("heading", { name: "答对了" })).toBeVisible();
+  await click(p, "返回");
+  await click(p, "课程");
+  await p.locator(".topic").first().getByText("练习", { exact: false }).click();
+  await expect(path).toHaveCount(2);
+  await expect(path.first()).toHaveAttribute("d", ink!);
 });
 test("课程按节直达整页练习，页边跨题面一笔可擦除、撤销并跨设备恢复", async ({ page: p, browser }) => {
   await p.setViewportSize({ width: 868, height: 1340 });

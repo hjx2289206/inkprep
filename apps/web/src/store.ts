@@ -419,7 +419,12 @@ export const useStudy = defineStore("study", () => {
     if (!a) return;
     if (
       (o.due[a.item] || o.history.some((x) => x.item === a.item && !x.finished && !x.parked)) &&
-      !confirm("查看这份旧稿会影响本轮独立作答。待复测的题将从现在起再等 24 小时。继续查看？")
+      !guest.value &&
+      !confirm(
+        select
+          ? "查看这次作答会影响本轮独立作答，待复测的题将重新计时。继续查看？"
+          : "查看解法后，复测将从现在起再等 24 小时。继续查看？",
+      )
     )
       return;
     return run({ type: "history", id }, select);
@@ -432,6 +437,10 @@ export const useStudy = defineStore("study", () => {
       const view = await run({ type: "history", id: x.id });
       if (view?.sheet?.id === x.id) return true;
       if (!offline.value || sheet.value?.id !== x.id) return false;
+    }
+    if (!x.solution) {
+      notice.value = "请联网后查看解法。";
+      return false;
     }
     const op = uid(),
       key = prefix() + tab + "/seen/" + op;
