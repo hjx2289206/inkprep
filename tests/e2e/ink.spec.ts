@@ -271,6 +271,9 @@ test("触控笔优先于手掌，画圆扩展旋转后保持比例，移动工�
       y: y + 202 + 65 * Math.sin(t),
     });
   await finger("touchStart");
+  await finger("touchEnd");
+  await expect(svg.locator("path")).toHaveCount(0);
+  await finger("touchStart");
   await pen("mousePressed", 0);
   for (let i = 1; i <= 32; i++) {
     if (i === 4) await finger("touchMove", 23);
@@ -312,7 +315,7 @@ test("触控笔优先于手掌，画圆扩展旋转后保持比例，移动工�
   await p.mouse.up();
   expect(await p.evaluate(() => scrollY)).toBeGreaterThan(before + 140);
   await click(p, "题面批注");
-  await expect(p.getByLabel("仅用笔").first()).toBeChecked();
+  await expect(p.getByLabel("仅用笔")).toHaveCount(0);
   await click(p, "返回");
   await click(p, "继续练习");
   await expect(circle).toHaveAttribute("d", d!);

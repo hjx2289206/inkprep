@@ -120,11 +120,12 @@ function pinch() {
   };
 }
 function down(e: PointerEvent) {
-  if (e.button !== 0 || (!props.infinite && read.value && !inspect.value)) return;
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  if (!props.infinite && read.value && !inspect.value) return;
+  if (e.cancelable) e.preventDefault();
   // 笔尖落下时，舍弃手掌先触纸留下的临时点。笔未抬起前忽略其他触点。
   if (e.pointerType === "pen") {
-    s.penOnly = true;
-    if (input === "touch") {
+    if (input === "touch" || touches.size) {
       selection.cancel();
       line.value = undefined;
       current.value = undefined;
@@ -147,8 +148,8 @@ function down(e: PointerEvent) {
   }
   if (pointer !== -1) return;
   input = e.pointerType;
-  pan = tool.value === 4 || !!(props.infinite && read.value) || (input === "touch" && s.penOnly);
-  svg.value!.setPointerCapture(e.pointerId);
+  pan = tool.value === 4 || !!(props.infinite && read.value) || input === "touch";
+  if (!touches.has(e.pointerId)) svg.value!.setPointerCapture(e.pointerId);
   pointer = e.pointerId;
   last = [e.clientX, e.clientY];
   if (pan) return;
@@ -258,7 +259,7 @@ let resizeY = 0,
   minHeight = 200;
 // 手掌碰到公式或虚线时，不接管正在书写的笔。只有开始拖动的触点可以结束它。
 function beginDrag(e: PointerEvent) {
-  if (read.value || pointer !== -1 || e.button !== 0) return false;
+  if (read.value || pointer !== -1 || (e.pointerType === "mouse" && e.button !== 0)) return false;
   (e.currentTarget as Element).setPointerCapture(e.pointerId);
   pointer = e.pointerId;
   input = e.pointerType;
@@ -533,6 +534,8 @@ watch(
         @pointermove="move"
         @pointerup="end"
         @pointercancel="end"
+        @lostpointercapture="end"
+        @contextmenu.prevent
       >
         <g fill="none" stroke-linejoin="round" stroke-linecap="round">
           <path

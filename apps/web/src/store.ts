@@ -34,7 +34,6 @@ export const useStudy = defineStore("study", () => {
     switching = ref(false),
     verifying = ref(false);
   const pendingSubmit = ref("");
-  const penOnly = ref(false);
   const focused = ref(false);
   let origin = { page: "今日", y: 0 };
   const hinting = ref(new Set<string>());
@@ -103,7 +102,6 @@ export const useStudy = defineStore("study", () => {
     notice.value = "";
     auth.value = "登录";
     pendingSubmit.value = "";
-    penOnly.value = false;
     focused.value = false;
     origin = { page: "今日", y: 0 };
     hinting.value.clear();
@@ -607,7 +605,6 @@ export const useStudy = defineStore("study", () => {
     stage,
     reveal,
     pendingSubmit,
-    penOnly,
     page,
     sheet,
     overview,

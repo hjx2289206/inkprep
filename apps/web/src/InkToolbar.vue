@@ -14,7 +14,6 @@ import {
   Ellipsis,
 } from "lucide-vue-next";
 import type { Block } from "@inkprep/contracts";
-import { useStudy } from "./store";
 const props = defineProps<{
   inspect?: boolean;
   read?: boolean;
@@ -25,7 +24,6 @@ const props = defineProps<{
   ahead: number;
 }>();
 const emit = defineEmits<{ undo: []; redo: []; clear: []; insert: [kind: Block["kind"]] }>();
-const s = useStudy();
 const tool = defineModel<number>("tool", { required: true });
 const color = defineModel<string>("color", { required: true });
 const width = defineModel<number>("width", { required: true });
@@ -122,10 +120,6 @@ watch(tool, () => (expanded.value = false));
           <Sigma />
         </button>
         <button aria-label="清空" title="清空" @click="emit('clear')"><Trash2 /></button>
-        <label>
-          <input type="checkbox" v-model="s.penOnly" />
-          仅用笔
-        </label>
       </div>
     </template>
     <slot />
