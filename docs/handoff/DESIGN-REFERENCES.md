@@ -10,6 +10,8 @@
 | 英语 | [阅读证据](../../private/handoff/references/ui/english-practice.png) | [精读与批注](../../private/handoff/references/ui/english-textbook-wide.png) / [选段伴读](../../private/handoff/references/ui/english-textbook-portrait.png) | [听出转折](../../private/handoff/references/ui/english-lesson-wide.png) / [重听和判断](../../private/handoff/references/ui/english-lesson-portrait.png) |
 | 计算机 | [中序遍历](../../private/handoff/references/ui/cs-practice-step.png)、[访问预测](../../private/handoff/references/ui/cs-practice-predict.png) | [栈与操作表](../../private/handoff/references/ui/cs-textbook-wide.png) / [手写标注](../../private/handoff/references/ui/cs-textbook-portrait.png) | [入栈出栈](../../private/handoff/references/ui/cs-lesson-wide.png) / [暂停预测](../../private/handoff/references/ui/cs-lesson-portrait.png) |
 
+1A 数学样课采用教材图的章节目录与连续正文，首节配可操作的函数图，读者能改变单点函数值并观察极限。窄屏把目录移到顶部。讲义与随堂练习之间可往返。题面、提示与解法共用公式排版。手指在纸上移动视野，笔尖书写，不显示输入设备开关。实际交互见[讲练顺序](../specs/002-first-release.md#平板书写与讲练顺序)。
+
 练习有四张横向参考。教材和授课各有三个学科的横、竖参考。竖屏练习尚缺独立设计稿。
 
 ## 「今日」首页 v1 · 待评审

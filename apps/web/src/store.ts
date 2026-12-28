@@ -1,6 +1,6 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { defineStore } from "pinia";
-import type { View, Action, Overview, Sheet } from "@inkprep/contracts";
+import type { View, Action, Overview, Sheet, Lesson } from "@inkprep/contracts";
 import { useDrafts } from "./drafts";
 import { captureDraft } from "./inkGeometry";
 export function clone<T>(x: T): T {
@@ -25,6 +25,7 @@ export const useStudy = defineStore("study", () => {
     guest = ref(""),
     overview = ref<Overview>(),
     sheet = ref<Sheet>();
+  const reading = ref<{ item: string; lesson: Lesson }>();
   const page = ref("今日"),
     notice = ref(""),
     busy = ref(false),
@@ -86,6 +87,7 @@ export const useStudy = defineStore("study", () => {
     timer = 0;
   let flight: Promise<boolean> | undefined;
   function reset() {
+    reading.value = undefined;
     epoch++;
     clearTimeout(timer);
     flight = undefined;
@@ -151,6 +153,7 @@ export const useStudy = defineStore("study", () => {
     notice.value = connectionLost;
   }
   function closeSheet(next: string) {
+    reading.value = undefined;
     focused.value = false;
     neighbors.value = {};
     sheet.value = undefined;
@@ -159,6 +162,8 @@ export const useStudy = defineStore("study", () => {
   function display(v: View, select = false) {
     if (v.overview.user !== user.value) return;
     overview.value = v.overview;
+    if (reading.value && topicAttempts(reading.value.item).some((a) => a.mode === "review" || !a.assisted))
+      reading.value = undefined;
     const a = sheet.value?.attempt;
     const item = a?.item ?? sheet.value?.source?.item;
     if (
@@ -377,6 +382,40 @@ export const useStudy = defineStore("study", () => {
   }
   async function open(id: string, mode: "practice" | "again" | "review" = "practice") {
     return run({ type: "open", item: id, mode }, true);
+  }
+  function topicAttempts(id: string) {
+    const o = overview.value!;
+    const topic = o.items.find((q) => q.id === id)?.topic;
+    return o.history.filter(
+      (a) => !a.finished && !a.parked && o.items.some((q) => q.id === a.item && q.topic === topic),
+    );
+  }
+  async function readLesson(id: string) {
+    const attempts = topicAttempts(id);
+    if (attempts.some((a) => a.mode === "review")) {
+      notice.value = "这部分正在复测，交卷后再看讲解。";
+      return;
+    }
+    const confirmed = attempts.filter((a) => !a.assisted).map((a) => a.id);
+    if (
+      confirmed.length &&
+      !confirm(
+        "这个知识点还有 " + confirmed.length + " 道题正在作答。看完讲解，这些题会安排隔天再练。继续吗？",
+      )
+    )
+      return;
+    const current = sheet.value?.id;
+    const v = await run({ type: "lesson", item: id, confirmed });
+    if (!v?.lesson || sheet.value?.id !== current) return;
+    const a = sheet.value?.attempt;
+    if (a && confirmed.includes(a.id)) {
+      const updated = v.overview.history.find((r) => r.id === current);
+      if (updated) {
+        a.help = updated.help;
+        a.assisted = updated.assisted;
+      }
+    }
+    reading.value = { item: id, lesson: v.lesson };
   }
   async function history(id: string) {
     const o = overview.value!;
@@ -598,6 +637,8 @@ export const useStudy = defineStore("study", () => {
   });
   return {
     neighbors,
+    reading,
+    readLesson,
     holdDraft,
     canRefreshDraft,
     replaceDraft,

@@ -441,3 +441,26 @@ test("确认已完成的保存不重新展示后来交卷的题目，也不推�
     [current.id],
   );
 });
+
+test("先学后练不计帮助，中途看例题须确认，复测期间旧请求也不能打开讲义", async () => {
+  const send = await client();
+  time = monday;
+  const read: Action = { type: "lesson", item, confirmed: [] };
+  const op = randomUUID();
+  const first = await send(read, 200, op);
+  assert.ok(first.lesson?.example.includes("9+x"));
+  assert.equal(first.overview.history.length, 0);
+  assert.equal(first.overview.reading, item);
+  const x = (await send(open)).sheet!;
+  assert.equal(x.attempt?.assisted, false);
+  await send(read, 409);
+  const access = await send({ ...read, confirmed: [x.id] });
+  assert.equal(access.overview.history[0].help, 1);
+  assert.equal(access.sheet, undefined);
+  await send(submit(x.id, "1/2", 1));
+  time += day;
+  await send({ ...open, mode: "review" });
+  await send(read, 409, op);
+  await send({ ...read, confirmed: [x.id] }, 409);
+  assert.ok((await send({ type: "lesson", item: "seq.v1", confirmed: [] })).lesson);
+});

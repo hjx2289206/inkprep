@@ -103,6 +103,10 @@ async function explain() {
   if (!panel.value && !(await s.reveal())) return;
   panel.value = true;
 }
+async function showLesson(id: string) {
+  await s.readLesson(id);
+  if (s.reading) panel.value = false;
+}
 async function resume() {
   if (!confirm("保留当前草稿，转为练习后另行复测。查看旧稿会重新计时。")) return;
   await s.run({ type: "resume", id: x.value.id });
@@ -324,6 +328,14 @@ async function resume() {
             @close="diagnose = false"
           />
           <Hints @close="panel = false" />
+          <button
+            v-if="q.topic && !a.parked"
+            class="plain purple"
+            :disabled="s.busy || s.hinting.has(x.id)"
+            @click="showLesson(q.id)"
+          >
+            看知识讲解与例题
+          </button>
           <template v-if="a.finished && o.ai && o.provider && panel">
             <h3>AI 导师</h3>
             <p>{{ reply }}</p>

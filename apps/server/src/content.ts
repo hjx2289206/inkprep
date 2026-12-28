@@ -9,6 +9,7 @@ const course = "高等数学",
 export const questions: Question[] = [
   {
     id: "root.v1",
+    topic: "函数在一点的极限",
     course,
     chapter,
     title: "求下列极限",
@@ -34,6 +35,7 @@ $$\frac{x}{x(\sqrt{1+x}+1)}=\frac{1}{\sqrt{1+x}+1}$$
   },
   {
     id: "factor.v1",
+    topic: "代数式的极限",
     course,
     chapter,
     title: "选择极限值",
@@ -56,6 +58,7 @@ $$\frac{(x-2)(x+2)}{x-2}=x+2$$
   },
   {
     id: "sine.v1",
+    topic: "三角函数的极限",
     course,
     chapter,
     title: "求极限并写出推导过程",
@@ -75,6 +78,7 @@ $$3\cdot1=3$$`,
   },
   {
     id: "variant.v1",
+    topic: "三角函数的极限",
     course,
     chapter,
     title: "求下列极限",
@@ -93,6 +97,7 @@ $$\frac{\sin(5x)}{x}=5\cdot\frac{\sin(5x)}{5x}$$
   },
   {
     id: "proof.v1",
+    topic: "极限的定义",
     course,
     chapter,
     title: "用极限的定义证明",
@@ -113,6 +118,7 @@ $$2|x-1|<2\delta=\varepsilon.$$
   },
   {
     id: "seq.v1",
+    topic: "数列的极限",
     course: "数学基础",
     chapter: "数列极限",
     title: "求数列的极限",
@@ -128,10 +134,11 @@ $$\frac{2n+1}{n+2}=\frac{2+1/n}{1+2/n}$$
   },
 ];
 export const items: Item[] = questions.map(
-  ({ id, course, chapter, title, formula, kind, options, steps }) => ({
+  ({ id, course, chapter, topic, title, formula, kind, options, steps }) => ({
     id,
     course,
     chapter,
+    topic,
     title,
     formula,
     kind,

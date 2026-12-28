@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, ref, onMounted, watch } from "vue";
 import { BookOpen, CalendarDays, CircleUserRound, RotateCcw, Sparkles, X, Moon, Sun } from "lucide-vue-next";
 import { useStudy } from "./store";
 import Home from "./Home.vue";
+const Reader = defineAsyncComponent(() => import("./Reader.vue"));
 const Work = defineAsyncComponent({
   loader: () => import("./Work.vue"),
   onError(_, retry) {
@@ -93,6 +94,7 @@ async function login() {
     </div>
 
     <main v-if="s.overview" :class="{ wide: s.sheet }">
+      <Reader v-if="s.reading" />
       <Work v-if="s.sheet" :key="s.sheet.id" />
       <Home v-else />
     </main>

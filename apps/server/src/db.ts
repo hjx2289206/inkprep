@@ -1,8 +1,9 @@
+import { lessons } from "./lessons";
 import postgres from "postgres";
 import { resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
-import { Problem } from "./content";
-import { apply, lastReview, studyDay, view, type State, type Outcome } from "./study";
+import { Problem, question } from "./content";
+import { apply, lessonAttempts, lastReview, studyDay, view, type State, type Outcome } from "./study";
 import type { Action, View } from "@inkprep/contracts";
 export const hash = (input: string) => createHash("sha256").update(input).digest("hex");
 export function connect(name = "inkprep_dev") {
@@ -124,6 +125,11 @@ export function output(s: State, now: number, id?: string, result?: Outcome, cmd
   if ((selected?.attempt?.finished || selected?.attempt?.parked || selected?.source) && !result?.receipt)
     throw new Problem("请从学习记录打开旧稿", 409);
   const reply = view(s, now, result?.id ?? id);
+  if (cmd?.action.type === "lesson") {
+    // 旧操作重放时，仍要按当前复测与作答状态检查。
+    if (lessonAttempts(s, cmd.action.item).length) throw new Problem("请重新打开讲义", 409);
+    reply.lesson = lessons[question(cmd.action.item).topic];
+  }
   if (reply.sheet && result?.receipt) reply.sheet = { ...reply.sheet, receipt: result.receipt };
   return {
     ...reply,

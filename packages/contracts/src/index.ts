@@ -37,7 +37,18 @@ export type Stroke = Paper["strokes"][number];
 export type Block = Paper["objects"][number];
 export type Point = Stroke["points"][number];
 export { blank, empty } from "./paper";
+export type Lesson = {
+  title: string;
+  idea: string;
+  figure?: "limit";
+  rule: string;
+  example: string;
+  steps: string[];
+  check: string;
+  answer: string;
+};
 export type Item = {
+  topic: string;
   id: string;
   course: string;
   chapter: string;
@@ -114,6 +125,7 @@ export type Overview = {
   now: number;
   goals: string[];
   last: string;
+  reading?: string;
   items: Item[];
   books: Notebook[];
   pages: {
@@ -139,6 +151,7 @@ export type Overview = {
 };
 export type View = {
   overview: Overview;
+  lesson?: Lesson;
   sheet?: Sheet;
   conflict?: boolean;
   request?: string;
@@ -154,6 +167,7 @@ export const actions = z.discriminatedUnion("type", [
     item,
     mode: z.enum(["practice", "review", "again"]),
   }),
+  z.object({ type: z.literal("lesson"), item, confirmed: z.array(id).max(10) }),
   z.object({ type: z.literal("history"), id }),
   z.object({ type: z.literal("late"), id, after: id.optional() }),
   z.object({ type: z.literal("save"), ...ref, draft }),

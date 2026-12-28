@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import Library from "./Library.vue";
-import { ChevronRight, Sparkles } from "lucide-vue-next";
+import { BookOpen, ChevronRight, Sparkles } from "lucide-vue-next";
 import Today from "./Today.vue";
 import Records from "./Records.vue";
 import { useLearning } from "./learning";
@@ -31,13 +31,24 @@ const goal = ref("");
             :max="lessons(course, chapter).length"
             :aria-label="chapter + '进度'"
           />
-          <button v-for="q in lessons(course, chapter)" :key="q.id" class="line" @click="s.open(q.id)">
-            <span>第 {{ index(q.id) }} 题　{{ q.title }}</span>
-            <small class="right">
-              {{ active(q.id) ? "继续复测" : underway(q.id) ? "继续" : done(q.id) ? "重新练习" : "开始" }}
-            </small>
-            <ChevronRight />
-          </button>
+          <template v-for="(q, n) in lessons(course, chapter)" :key="q.id">
+            <button
+              v-if="q.topic && q.topic !== lessons(course, chapter)[n - 1]?.topic"
+              class="topic"
+              @click="s.readLesson(q.id)"
+            >
+              <BookOpen />
+              {{ q.topic }}
+              <span>讲解与例题</span>
+            </button>
+            <button class="line" @click="s.open(q.id)">
+              <span>第 {{ index(q.id) }} 题　{{ q.title }}</span>
+              <small class="right">
+                {{ active(q.id) ? "继续复测" : underway(q.id) ? "继续" : done(q.id) ? "重新练习" : "开始" }}
+              </small>
+              <ChevronRight />
+            </button>
+          </template>
         </div>
       </section>
     </template>
@@ -89,6 +100,25 @@ const goal = ref("");
 </template>
 
 <style scoped>
+.topic {
+  padding: 10px 0;
+  margin-top: 16px;
+  justify-content: flex-start;
+  width: 100%;
+  border: none;
+  color: var(--purple);
+  font-weight: 600;
+}
+.topic span {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.topic + .line {
+  padding-left: 26px;
+}
+
 progress {
   width: 100%;
   height: 5px;

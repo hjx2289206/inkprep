@@ -23,6 +23,12 @@ const completed = computed(() => o.value.plan.filter(todayDone).length);
 const remaining = computed(() =>
   o.value.plan.filter((id) => !todayDone(id)).reduce((sum, id) => sum + minutes(id), 0),
 );
+const target = computed(() =>
+  opensReview(focus.value) || underway(focus.value) ? focus.value : (o.value.reading ?? focus.value),
+);
+const studyFirst = computed(
+  () => item(target.value).topic && !opensReview(target.value) && !underway(target.value),
+);
 const review = computed(() => ready.value[0]);
 const suggestion = computed(() => {
   const eligible = (id: string) =>
@@ -107,25 +113,32 @@ function start(id: string) {
       <img class="campus" src="./assets/campus.jpg" alt="" fetchpriority="high" />
       <div class="row">
         <BookOpen />
-        {{ item(focus).course }} ·
-        {{ opensReview(focus) ? "独立复测" : "专题练习" }}
+        {{ item(target).course }} ·
+        {{ opensReview(target) ? "独立复测" : studyFirst ? "知识讲解与例题" : "专题练习" }}
       </div>
-      <h2>{{ item(focus).chapter }}</h2>
-      <p>第 {{ index(focus) }} 题　·　约 {{ minutes(focus) }} 分钟</p>
-      <button class="primary" @click="start(focus)">
-        {{
-          active(focus)
-            ? "继续复测"
-            : underway(focus)
-              ? "继续练习"
-              : ready.includes(focus)
-                ? "开始复测"
-                : done(focus)
-                  ? "再练一次"
-                  : "开始练习"
-        }}
-        <ArrowRight />
-      </button>
+      <h2>{{ item(target).chapter }}</h2>
+      <p v-if="studyFirst">{{ item(target).topic }}</p>
+      <p v-else>第 {{ index(target) }} 题　·　约 {{ minutes(target) }} 分钟</p>
+      <div class="row">
+        <button v-if="studyFirst" class="primary" @click="s.readLesson(target)">
+          {{ o.reading ? "继续学习" : "开始学习" }}
+          <ArrowRight />
+        </button>
+        <button :class="{ primary: !studyFirst }" @click="start(target)">
+          {{
+            active(target)
+              ? "继续复测"
+              : underway(target)
+                ? "继续练习"
+                : ready.includes(target)
+                  ? "开始复测"
+                  : done(target)
+                    ? "再练一次"
+                    : "开始练习"
+          }}
+          <ArrowRight v-if="!studyFirst" />
+        </button>
+      </div>
     </section>
     <section class="card review">
       <div>

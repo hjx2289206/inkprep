@@ -14,9 +14,9 @@ import { question, items, grade, Problem } from "./content";
 export const day = 86400000;
 export type Profile = Pick<
   Overview,
-  "goals" | "last" | "due" | "flags" | "minutes" | "plan" | "ai" | "dismissed"
+  "goals" | "last" | "reading" | "due" | "flags" | "minutes" | "plan" | "ai" | "dismissed"
 > & { planDay: string; books?: Overview["books"] };
-// 概览不携带原稿、转换稿、提示和诊断原文。
+// 概览不携带原稿、提示和诊断原文。
 type SheetHeader = Pick<
   Sheet,
   "id" | "revision" | "book" | "title" | "bookId" | "updated" | "source"
@@ -135,6 +135,7 @@ function start(s: State, act: Extract<Action, { type: "open" }>, now: number) {
     p = s.profile;
   const q = question(item);
   p.last = item;
+  delete p.reading;
   const rounds = s.sheets.filter((x) => x.attempt?.item === item);
   const review = active(s, item);
   if (review) return review;
@@ -182,6 +183,15 @@ export function lastReview(s: State, item: string) {
       x.attempt.finished,
   )?.attempt;
 }
+// 翻讲义时只核实同一知识点正在进行的练习，不发放本题提示或参考解法。
+export function lessonAttempts(s: State, item: string) {
+  const topic = question(item).topic;
+  const pending = s.sheets.flatMap(({ attempt: a }) =>
+    a && !a.finished && !a.parked && items.some((q) => q.id === a.item && q.topic === topic) ? [a] : [],
+  );
+  if (pending.some((a) => a.mode === "review")) throw new Problem("这部分正在复测，交卷后再看讲解。", 409);
+  return pending.filter((a) => !a.assisted);
+}
 export function apply(
   s: State,
   act: Action,
@@ -205,6 +215,17 @@ export function apply(
   const toggle = (arr: string[], name: string) =>
     arr.includes(name) ? arr.filter((x) => x !== name) : [...arr, name];
   switch (act.type) {
+    case "lesson": {
+      const pending = lessonAttempts(s, act.item);
+      if (pending.some((a) => !act.confirmed.includes(a.id)))
+        throw new Problem("还有相关题目正在作答，请重新确认后再看。", 409);
+      for (const a of pending) {
+        a.assisted = true;
+        a.help++;
+      }
+      p.reading = act.item;
+      return {};
+    }
     case "open":
       return { id: start(s, act, now).id };
     case "book":
