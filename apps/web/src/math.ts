@@ -14,12 +14,12 @@ export function validFormula(expr: string) {
     return false;
   }
 }
-export const math = (expr: string) =>
+export const math = (expr: string, displayMode = true) =>
   katex.renderToString(expr, {
     throwOnError: false,
     trust: false,
     strict: "ignore",
     maxSize: 12,
     maxExpand: 300,
-    displayMode: true,
+    displayMode,
   });

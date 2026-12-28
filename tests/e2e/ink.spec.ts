@@ -178,8 +178,8 @@ test("先建空本、加页和摘录，清空原题保留副本，独立复测�
   await click(p, "回到原题");
   await expect(p.locator(".surface path")).toHaveCount(2);
   await click(p, "清空");
-  await click(p, "不会做，看解析");
-  await expect(p.getByText("参考解法", { exact: true })).toBeVisible();
+  await click(p, "结束本题，看解法");
+  await expect(p.getByText("一起看解法", { exact: true })).toBeVisible();
   const other = await newDevice(browser);
   await login(other, email, false);
   await click(other, "资料库");

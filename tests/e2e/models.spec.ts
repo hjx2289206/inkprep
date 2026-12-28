@@ -88,21 +88,21 @@ test("首屏、前端包和提示响应都不包含未领取提示或参考解�
   expect(text()).not.toContain("先想办法消去分子里的根号");
   expect(text()).not.toContain("用平方差公式");
   expect(text()).not.toContain("分母不能为零");
-  expect(text()).not.toContain("极限是 1/2");
+  expect(text()).not.toContain("分母趋近于");
   await click(p, "看提示");
   await expect(p.getByText("提示 1 / 3")).toBeVisible();
   await expect(p.locator("aside .equation .katex")).toHaveCount(1);
   expect(text()).not.toContain("用平方差公式");
-  expect(text()).not.toContain("极限是 1/2");
+  expect(text()).not.toContain("分母趋近于");
   await click(p, "再提示一步");
   await expect(p.getByText("提示 2 / 3")).toBeVisible();
   expect(text()).not.toContain("再看分母趋向哪个数");
   await click(p, "再提示一步");
   await expect(p.getByText("本题提示已看完")).toBeVisible();
-  expect(text()).not.toContain("极限是 1/2");
+  expect(text()).not.toContain("分母趋近于");
   await p.getByPlaceholder("填写整数或分数").fill("1/2");
   await click(p, "提交本题");
-  await expect(p.getByText("极限是 1/2", { exact: false })).toBeVisible();
+  await expect(p.getByText("因此极限是", { exact: false })).toBeVisible();
 });
 
 test("修改步骤文字后丢弃迟到意见，重开也不计核对（模拟）", async ({ page: p }) => {
@@ -185,4 +185,27 @@ test("直接插入中英文和公式，跨端保留换行与次序", async ({ pa
       .evaluateAll((lines) => lines.map((l) => l.getAttribute("d"))),
   ).toEqual(original);
   await phone.close();
+});
+
+test("六道样题每步提示与交卷解法都有排版公式", async ({ page: p }) => {
+  await p.goto("/");
+  await click(p, "体验样课");
+  for (const [i, count] of [3, 2, 2, 1, 2, 1].entries()) {
+    await click(p, "课程");
+    const course = p.getByRole("region", { name: i === 5 ? "数学基础" : "高等数学" });
+    await course.getByText("第 " + (i === 5 ? 1 : i + 1) + " 题", { exact: false }).click();
+    await click(p, "辅导");
+    for (let n = 1; n <= count; n++) {
+      await click(p, n === 1 ? "看提示" : "再提示一步");
+      await expect(p.getByText("提示 " + n + " / " + count)).toBeVisible();
+      await expect(p.locator("aside > .equation .katex")).toBeVisible();
+      await expect(p.locator("aside .katex-error")).toHaveCount(0);
+    }
+    await click(p, "关闭辅导");
+    await click(p, "结束本题，看解法");
+    await expect(p.getByRole("heading", { name: "一起看解法" })).toBeVisible();
+    await expect(p.locator("aside > .equation .katex").first()).toBeVisible();
+    await expect(p.locator("aside .katex-error")).toHaveCount(0);
+    await expect(p.getByText("已记录不会做")).toHaveCount(0);
+  }
 });

@@ -165,7 +165,7 @@ onBeforeUnmount(() => {
           本轮练习
         </label>
       </div>
-      <small v-if="purpose === 'diagnose'">获得正误反馈后，记录为核对过步骤。</small>
+      <small v-if="purpose === 'diagnose'">只核对这一步的正误。</small>
       <div class="row">
         <button @click="revoke">取消</button>
         <button class="primary" @click="send">确认发送</button>

@@ -17,7 +17,7 @@ import StepNotes from "./StepNotes.vue";
 import Following from "./Following.vue";
 import Ink from "./Ink.vue";
 import QuestionFace from "./QuestionFace.vue";
-import { math } from "./math";
+import MathText from "./MathText.vue";
 import ModelAction from "./ModelAction.vue";
 import { useStudy } from "./store";
 import type { Paper } from "@inkprep/contracts";
@@ -68,7 +68,7 @@ const diagnose = ref(false),
   reply = ref("");
 const result = computed(() =>
   a.value?.skipped
-    ? "已记录不会做"
+    ? "一起看解法"
     : a.value?.correct === null
       ? a.value.mode === "review" && !a.value.uncertain && !a.value.seenBeforeSubmission
         ? "已完成复练"
@@ -157,7 +157,7 @@ async function resume() {
         <article :inert="!!s.pendingSubmit || s.busy">
           <div class="row wrap questionRow">
             <small>第 {{ idx + 1 }} 题　/　共 {{ list.length }} 题</small>
-            <small v-if="a.assisted">已获帮助</small>
+            <small v-if="a.assisted">{{ a.hints.length ? "看过提示" : "看过讲解" }}</small>
             <small v-else-if="a.checked">核对过步骤</small>
             <button
               class="plain right"
@@ -239,7 +239,9 @@ async function resume() {
             </template>
             <template v-else>
               <strong>{{ draft.answer }}</strong>
-              <button v-if="a.finished" @click="explain">{{ result }} · 看解析</button>
+              <button v-if="a.finished" @click="explain">
+                {{ a.skipped ? "回看解法" : result + " · 看解析" }}
+              </button>
             </template>
             <button v-if="idx + 1 < list.length" class="plain" @click="s.open(list[idx + 1].id)">
               下一题
@@ -253,7 +255,7 @@ async function resume() {
               :disabled="s.offline || s.hinting.has(x.id)"
               @click="submit(true)"
             >
-              不会做，看解析
+              结束本题，看解法
             </button>
             <button v-if="review" @click="resume">转为普通练习</button>
             <button
@@ -295,13 +297,12 @@ async function resume() {
           <template v-if="a.finished">
             <h2>{{ result }}</h2>
             <p v-if="s.guest && o.due[q.id]">这次的复习安排只在体验期间保留。</p>
-            <p v-else-if="a.assisted">这次用过帮助，隔天再独立试一次。</p>
+            <p v-else-if="a.assisted">明天再试一次，看看能不能自己做出来。</p>
             <p v-else-if="a.correct === false || a.skipped">已加入复习，隔天再试一次。</p>
             <p v-if="a.seenBeforeSubmission">交卷前查看过旧解法，已安排下次复测。</p>
-            <p v-if="a.uncertain">独立性待核实，复测已保留。</p>
-            <h3>参考解法</h3>
-            <p>{{ x.solution }}</p>
-            <div v-if="x.solutionFormula" class="equation" v-html="math(x.solutionFormula)" />
+            <p v-if="a.uncertain">这次没能确认是否独立完成，稍后可以再试。</p>
+            <h3 v-if="!a.skipped">参考解法</h3>
+            <MathText v-if="x.solution" :text="x.solution" />
             <template v-if="q.kind === 'written'">
               <small v-if="a.selfMistake">已标记有误，已安排复测</small>
               <button v-else @click="s.run({ type: 'mistake', id: x.id })">这一步做错了，加入复习</button>
@@ -329,7 +330,6 @@ async function resume() {
             <textarea maxlength="160" v-model="ask" placeholder="继续问这一步…" />
             <ModelAction purpose="tutor" label="提问" :text="ask" @result="reply = $event" />
           </template>
-          <small class="foot" v-else-if="!o.provider || !o.ai">AI 导师暂未开启</small>
         </template>
       </aside>
     </div>

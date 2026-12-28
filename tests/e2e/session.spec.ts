@@ -9,7 +9,7 @@ test("局域网 HTTP 环境下游客能书写，切课保留，刷新后清空",
   await write(p);
   await click(p, "辅导");
   await click(p, "看提示");
-  await expect(p.getByText("已获帮助")).toBeVisible();
+  await expect(p.getByText("看过提示")).toBeVisible();
   await click(p, "课程");
   await p.getByRole("region", { name: "数学基础" }).getByText("第 1 题", { exact: false }).click();
   await click(p, "课程");
@@ -19,7 +19,7 @@ test("局域网 HTTP 环境下游客能书写，切课保留，刷新后清空",
   await click(p, "体验样课");
   await click(p, "开始练习");
   await expect(p.locator(".surface path")).toHaveCount(0);
-  await expect(p.getByText("已获帮助")).toHaveCount(0);
+  await expect(p.getByText("看过提示")).toHaveCount(0);
 });
 
 test("提交响应丢失只查询结果", async ({ page: p }) => {
@@ -71,7 +71,7 @@ test("游客登录失败能回到笔迹，注册和登录都不合并体验记�
     await write(p);
     await click(p, "辅导");
     await click(p, "看提示");
-    await expect(p.getByText("已获帮助")).toBeVisible();
+    await expect(p.getByText("看过提示")).toBeVisible();
     await click(p, "我的");
     await click(p, "登录或注册");
   };
@@ -87,7 +87,7 @@ test("游客登录失败能回到笔迹，注册和登录都不合并体验记�
   await click(p, "今日");
   await click(p, "继续练习");
   await expect(p.locator(".surface path")).toHaveCount(1);
-  await expect(p.getByText("已获帮助")).toBeVisible();
+  await expect(p.getByText("看过提示")).toBeVisible();
   await click(p, "我的");
   await click(p, "登录或注册");
   await click(p, "注册账号");
@@ -104,7 +104,7 @@ test("游客登录失败能回到笔迹，注册和登录都不合并体验记�
   await click(p, "登录");
   await click(p, "开始练习");
   await expect(p.locator(".surface path")).toHaveCount(0);
-  await expect(p.getByText("已获帮助")).toHaveCount(0);
+  await expect(p.getByText("看过提示")).toHaveCount(0);
 });
 
 test("公用设备不暂存，取消保留修改，重试成功后换账号", async ({ page: p }) => {
@@ -292,7 +292,7 @@ test("游客离线后没有新修改，网络恢复能继续做题", async ({ pa
   await write(p);
   await click(p, "辅导");
   await click(p, "看提示");
-  await expect(p.getByText("已获帮助")).toBeVisible();
+  await expect(p.getByText("看过提示")).toBeVisible();
   await p.context().setOffline(true);
   await expect(button(p, "再提示一步")).toBeDisabled();
   await click(p, "重新连接");

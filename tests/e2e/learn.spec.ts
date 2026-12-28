@@ -6,9 +6,9 @@ test("平板练习，手机回看和隔天复测", async ({ page: p, browser }) 
   await click(p, "开始练习");
   await write(p);
   await click(p, "辅导");
-  await expect(p.getByText("已获帮助")).toHaveCount(0);
+  await expect(p.getByText("看过提示")).toHaveCount(0);
   await click(p, "看提示");
-  await expect(p.getByText("已获帮助")).toBeVisible();
+  await expect(p.getByText("看过提示")).toBeVisible();
   await p.screenshot({ path: "test-results/practice.png" });
   await p.getByPlaceholder("填写整数或分数").fill("2/4");
   await click(p, "提交本题");
@@ -56,7 +56,7 @@ test("关闭 AI，核对漏系数、原稿复核与隔天独立复练", async ({
   await expect(p.getByText("补回系数", { exact: false })).toHaveCount(0);
   await click(p, "检查这一步");
   await click(p, "确认并查看纠错");
-  await expect(p.getByText("已获帮助")).toBeVisible();
+  await expect(p.getByText("看过讲解")).toBeVisible();
   await expect(button(p, "补练一道")).toBeVisible();
   await click(p, "提交本题");
   await expect(p.getByRole("heading", { name: "已交卷" })).toBeVisible();
@@ -138,11 +138,11 @@ test("离线展开旧稿后迟到五分钟，原分保留且到期只恢复一�
   expect(Object.values(overview.due)).toEqual([monday + 2 * day + 300000]);
   expect(overview.history.at(-1)).toMatchObject({ correct: true, uncertain: true });
   await p.evaluate(() => window.dispatchEvent(new Event("online")));
-  await expect(p.getByText("独立性待核实，复测已保留。")).toBeVisible();
+  await expect(p.getByText("这次没能确认是否独立完成，稍后可以再试。")).toBeVisible();
   await expect(p.getByRole("heading", { name: "答对了" })).toBeVisible();
   await expect(button(p, "查看复习时间")).toBeVisible();
   await click(p, "进展");
-  await expect(p.getByText("独立性待核实")).toBeVisible();
+  await expect(p.getByText("待再练")).toBeVisible();
   await clock(p, monday + day * 2 + 299999);
   await click(p, "今日");
   await expect(button(p, "开始复测")).toHaveCount(0);
@@ -228,7 +228,7 @@ test("提示迟到时可继续动笔、切题，回来只显示原题提示", as
   release();
   await sent;
   await expect(button(p, "看提示")).toBeEnabled();
-  await expect(p.getByText("已获帮助")).toHaveCount(0);
+  await expect(p.getByText("看过提示")).toHaveCount(0);
   await expect(p.locator(".surface path")).toHaveCount(0);
   await click(p, "上一题");
   await click(p, "辅导");
@@ -366,7 +366,7 @@ test("提前练习、复测续写与转普通练习时保留两份稿，查看�
   p.once("dialog", (d) => d.dismiss());
   await click(p, "查看上次作答");
   await expect(p.locator(".surface path")).toHaveAttribute("d", line!);
-  await expect(p.getByText("已获帮助")).toHaveCount(0);
+  await expect(p.getByText("看过提示")).toHaveCount(0);
   await click(p, "复习");
   await expect(button(p, "开始复测")).toBeVisible();
   await click(p, "课程");
@@ -377,7 +377,7 @@ test("提前练习、复测续写与转普通练习时保留两份稿，查看�
   await expect(p.locator(".surface path")).toHaveAttribute("d", early!);
   await click(p, "回到本轮练习");
   await expect(p.locator(".surface path")).toHaveAttribute("d", line!);
-  await expect(p.getByText("已获帮助")).toBeVisible();
+  await expect(p.getByText("看过讲解")).toBeVisible();
   await clock(p, due + 86400000 + 7 * 60000 - 1);
   await click(p, "复习");
   await expect(button(p, "提前再练")).toBeVisible();

@@ -8,14 +8,14 @@ export const independent = (a: RecordItem) =>
 export function resultLabel(a: RecordItem) {
   if (a.parked) return "查看草稿";
   if (!a.finished) return a.mode === "review" ? "继续复测" : "继续";
-  if (a.skipped) return "不会做";
+  if (a.skipped) return "先看了解法";
   if (a.correct === null) return a.mode === "review" && independent(a) ? "已完成复练" : "已交卷";
   return a.correct ? "答对" : "答错";
 }
 export function support(a: RecordItem) {
   if (a.seenBeforeSubmission) return "交卷前查看旧稿";
-  if (a.uncertain) return "独立性待核实";
-  if (a.assisted) return "获得帮助";
+  if (a.uncertain) return "待再练";
+  if (a.assisted) return "看过讲解";
   if (a.checked) return "核对过步骤";
   if (a.finished && a.correct !== null) return "独立作答";
   return "";
@@ -62,9 +62,9 @@ export function useLearning() {
     const r = records(id);
     const list = [...(o.value.flags[id] || [])];
     if (r.some((a) => a.correct === false)) list.push("答错");
-    if (r.some((a) => a.assisted)) list.push("受助");
-    if (r.some((a) => a.skipped)) list.push("不会做");
-    if (r.some((a) => a.selfMistake)) list.push("自核有误");
+    if (r.some((a) => a.assisted)) list.push("看过讲解");
+    if (r.some((a) => a.skipped)) list.push("先看了解法");
+    if (r.some((a) => a.selfMistake)) list.push("订正过");
     return list;
   }
   return {

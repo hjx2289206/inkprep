@@ -126,7 +126,6 @@ export function view(s: State, time: number, id?: string): View {
       sheet: {
         ...sheet,
         solution: question(sheet.attempt.item).solution,
-        solutionFormula: question(sheet.attempt.item).solutionFormula,
       },
     };
   return { overview, sheet };
@@ -366,7 +365,7 @@ export function apply(
     const hint = q.steps[a.hints.length];
     if (!hint) throw new Problem("提示已看完");
     a.hints.push({
-      ...(typeof hint === "string" ? { text: hint } : hint),
+      ...hint,
       received: now,
     });
     a.assisted = true;

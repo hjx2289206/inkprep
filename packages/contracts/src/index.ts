@@ -101,7 +101,6 @@ export type Sheet = {
   attempt?: Attempt;
   snapshot?: Draft;
   solution?: string;
-  solutionFormula?: string;
   receipt?: string;
   book?: string;
   bookId?: string;

@@ -22,7 +22,7 @@ const waiting = computed(() => s.hinting.has(a.value.id));
     <div v-if="current.formula" class="equation" v-html="math(current.formula)" />
   </template>
   <template v-if="!a.finished">
-    <p v-if="!steps.length">看提示后，这次不计为独立完成。</p>
+    <p v-if="!steps.length">使用提示后，明天可以再独立练一次。</p>
     <div class="row wrap actions">
       <small v-if="count === steps.length">本题提示已看完</small>
       <button v-else :disabled="s.offline || s.busy || waiting" @click="s.hint">

@@ -61,7 +61,7 @@ async function check(detail: boolean) {
       <p>输入想核对的这一步。</p>
       <textarea v-model="text" maxlength="300" placeholder="输入推导步骤" />
       <small>
-        {{ a.finished ? "只更新这一步的核对记录。" : "核对会留下记录，查看具体纠错会计为受助。" }}
+        {{ a.finished ? "只核对这一步，交卷原稿会保留。" : "想自己再试试，可以先只看正误。" }}
       </small>
       <button :disabled="!text.trim() || s.offline" @click="check(false)">确认并核对正误</button>
       <button :disabled="!text.trim() || s.offline" @click="check(true)">确认并查看纠错</button>

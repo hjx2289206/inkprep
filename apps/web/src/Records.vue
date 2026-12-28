@@ -42,7 +42,7 @@ const wrong = computed(() =>
       <h3>错题本</h3>
       <div class="row wrap">
         <button
-          v-for="f in ['全部', '答错', '受助', '不会做', '自核有误', '不熟', '蒙对了', '收藏']"
+          v-for="f in ['全部', '答错', '看过讲解', '先看了解法', '订正过', '不熟', '蒙对了', '收藏']"
           :key="f"
           :class="{ selected: f === filter }"
           @click="filter = f"
