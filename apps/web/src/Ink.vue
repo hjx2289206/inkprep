@@ -18,7 +18,11 @@ const props = defineProps<{
   label: string;
   diagnostic?: boolean;
   related?: boolean;
-  book?: { tool: number; tap?: (e: PointerEvent) => boolean };
+  book?: {
+    tool: number;
+    zoom: (factor: number, from: Point, to: Point) => void;
+    tap?: (e: PointerEvent) => boolean;
+  };
 }>();
 const emit = defineEmits<{ change: [paper: Paper]; diagnose: [] }>();
 const s = useStudy();
@@ -113,7 +117,7 @@ let pointer = -1,
 const touches = new Map<number, Point>();
 function pinch() {
   const [a, b] = [...touches.values()];
-  const box = svg.value!.getBoundingClientRect();
+  const box = props.book ? { left: 0, top: 0 } : svg.value!.getBoundingClientRect();
   return {
     x: (a[0] + b[0]) / 2 - box.left,
     y: (a[1] + b[1]) / 2 - box.top,
@@ -135,7 +139,7 @@ function down(e: PointerEvent) {
       pointer = -1;
     }
   } else if (pointer !== -1 && input === "pen") return;
-  if (e.pointerType === "touch" && props.infinite) {
+  if (e.pointerType === "touch" && (props.infinite || props.book)) {
     touches.set(e.pointerId, [e.clientX, e.clientY]);
     svg.value!.setPointerCapture(e.pointerId);
     if (touches.size > 1) {
@@ -180,7 +184,9 @@ function move(e: PointerEvent) {
     const old = pinch();
     touches.set(e.pointerId, [e.clientX, e.clientY]);
     const next = pinch();
-    scale(next.length / Math.max(1, old.length), old.x, old.y, next.x, next.y);
+    const factor = next.length / Math.max(1, old.length);
+    if (props.book) props.book.zoom(factor, [old.x, old.y], [next.x, next.y]);
+    else scale(factor, old.x, old.y, next.x, next.y);
     return;
   }
   if (e.pointerId !== pointer) return;

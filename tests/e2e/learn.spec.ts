@@ -624,3 +624,31 @@ test("交卷后原页连续批注，重开和切换交卷原稿时答案与笔�
   await expect(strokes).toHaveCount(2);
   await other.close();
 });
+
+test("竖屏讲练分别缩放并还原，题面不重新分页", async ({ page: p }) => {
+  await p.setViewportSize({ width: 834, height: 1194 });
+  await login(p);
+  await click(p, "开始学习");
+  await click(p, "缩小书页");
+  await click(p, "练习");
+  const book = p.locator(".reader"),
+    frames = book.locator(".frame");
+  await expect(frames.first()).toHaveCSS("width", "806px");
+  await expect(book.locator(".typeset h2").first()).toHaveCSS("font-size", "19px");
+  await expect(book.locator(".typeset .katex-display").first()).toHaveCSS("font-size", "18px");
+  const count = await frames.count();
+  const reset = button(p, "恢复默认缩放");
+  await click(p, "放大书页");
+  await expect(reset).toHaveText("110%");
+  await click(p, "书页设置");
+  await book.getByRole("slider", { name: "书页缩放" }).fill("160");
+  await click(p, "书页设置");
+  await expect(reset).toHaveText("160%");
+  await expect(frames).toHaveCount(count);
+  await click(p, "讲解");
+  await expect(reset).toHaveText("90%");
+  await click(p, "练习");
+  await expect(reset).toHaveText("160%");
+  await reset.click();
+  await expect(frames.first()).toHaveCSS("width", "806px");
+});

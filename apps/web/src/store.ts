@@ -25,7 +25,7 @@ export const useStudy = defineStore("study", () => {
     guest = ref(""),
     overview = ref<Overview>(),
     sheet = ref<Sheet>();
-  const reading = ref<{ item: string; lesson: Lesson; margin: string; practice: boolean }>();
+  const reading = ref<{ item: string; lesson: Lesson; margin: string; practice: boolean; zoom: number[] }>();
   const page = ref("今日"),
     notice = ref(""),
     busy = ref(false),
@@ -403,7 +403,13 @@ export const useStudy = defineStore("study", () => {
     if (!v?.lesson || !v.sheet || sheet.value?.id !== current) return;
     if (reading.value) delete neighbors.value[reading.value.margin];
     for (const x of [v.sheet, ...(v.exercises ?? [])]) neighbors.value[x.id] = x;
-    reading.value = { item: id, lesson: v.lesson, margin: v.sheet.id, practice };
+    reading.value = {
+      item: id,
+      lesson: v.lesson,
+      margin: v.sheet.id,
+      practice,
+      zoom: reading.value?.zoom ?? [100, 100],
+    };
   }
   async function history(id: string, select = true) {
     const o = overview.value!;

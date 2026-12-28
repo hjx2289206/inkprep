@@ -11,12 +11,14 @@ import {
   X,
   Lightbulb,
   Plus,
+  Minus,
   MoreHorizontal,
   ChevronLeft,
   ChevronRight,
 } from "lucide-vue-next";
 import type { Item, Paper } from "@inkprep/contracts";
 import { useStudy } from "./store";
+import { useBookZoom } from "./bookZoom";
 import { useWorkbook } from "./workbook";
 import MathText from "./MathText.vue";
 import Ink from "./Ink.vue";
@@ -61,7 +63,10 @@ const tool = ref(0),
   menu = ref(false),
   options = ref(false);
 const practice = ref(!!s.reading?.practice);
-const positions = [0, 0];
+const positions = [
+  { left: 0, top: 0 },
+  { left: 0, top: 0 },
+];
 const tools = [PenLine, Highlighter, Eraser],
   labels = ["笔", "荧光笔", "橡皮擦"];
 const point = ref(4),
@@ -71,17 +76,17 @@ const pageWidth = 840,
   pageHeight = 1210;
 const width = ref(innerWidth);
 const single = ref(true);
-const magnify = ref(false);
+const { percent, zoomTo, pinch } = useBookZoom(scroll, practice, s.reading!.zoom);
 const double = computed(
   () => practice.value && pages.value.length > 1 && !single.value && width.value >= 1120,
 );
-const scale = computed(() =>
-  width.value < 650 && magnify.value
-    ? 650 / pageWidth
-    : Math.min(
-        1,
-        (width.value - (double.value ? 44 : width.value < 650 ? 0 : 28)) / (double.value ? 2 : 1) / pageWidth,
-      ),
+const scale = computed(
+  () =>
+    (percent.value / 100) *
+    Math.min(
+      1,
+      (width.value - (double.value ? 44 : width.value < 650 ? 0 : 28)) / (double.value ? 2 : 1) / pageWidth,
+    ),
 );
 const frame = computed(() => ({
   width: pageWidth * scale.value + "px",
@@ -93,12 +98,12 @@ const finished = (t: Item) => !!record(t)?.finished;
 const solution = computed(() => current.value?.attempt);
 async function show(toPractice: boolean) {
   if (practice.value === toPractice || !scroll.value) return;
-  positions[Number(practice.value)] = scroll.value.scrollTop;
+  positions[Number(practice.value)] = { left: scroll.value.scrollLeft, top: scroll.value.scrollTop };
   feedback.value = undefined;
   menu.value = options.value = false;
   practice.value = toPractice;
   await nextTick();
-  scroll.value?.scrollTo(0, positions[Number(toPractice)]);
+  scroll.value?.scrollTo(positions[Number(toPractice)]);
 }
 function pick(e: PointerEvent) {
   const choices = scroll.value?.querySelectorAll<HTMLButtonElement>(".problem .choices button:enabled") ?? [];
@@ -174,6 +179,27 @@ onUnmounted(() => resize.disconnect());
         <List />
         <span>{{ q.course }}</span>
       </button>
+      <div class="zoom row">
+        <button
+          class="plain"
+          aria-label="缩小书页"
+          :disabled="percent <= 60"
+          @click="zoomTo(Math.round(percent) - 10)"
+        >
+          <Minus />
+        </button>
+        <button class="plain" aria-label="恢复默认缩放" title="恢复默认缩放" @click="zoomTo(100)">
+          {{ Math.round(percent) }}%
+        </button>
+        <button
+          class="plain"
+          aria-label="放大书页"
+          :disabled="percent >= 250"
+          @click="zoomTo(Math.round(percent) + 10)"
+        >
+          <Plus />
+        </button>
+      </div>
       <div class="modes row" aria-label="学习方式">
         <button class="plain" :aria-pressed="!practice" @click="show(false)">讲解</button>
         <button class="plain" :aria-pressed="practice" @click="show(true)">练习</button>
@@ -237,10 +263,21 @@ onUnmounted(() => resize.disconnect());
         <input type="checkbox" :checked="!single" @change="single = !single" />
         双页并排
       </label>
-      <label v-if="width < 650">
-        <input type="checkbox" v-model="magnify" />
-        放大书页
-      </label>
+      <div>
+        <div class="row">
+          书页缩放 {{ Math.round(percent) }}%
+          <button class="plain right" @click="zoomTo(100)">还原</button>
+        </div>
+        <input
+          type="range"
+          min="60"
+          max="250"
+          step="1"
+          aria-label="书页缩放"
+          :value="Math.round(percent)"
+          @input="zoomTo(($event.target as HTMLInputElement).valueAsNumber)"
+        />
+      </div>
       <small>{{ pending.size ? "书写内容等待保存" : s.status }}</small>
     </div>
     <div class="book-scroll" ref="scroll">
@@ -260,7 +297,7 @@ onUnmounted(() => resize.disconnect());
               class="sheet-ink"
               fixed
               :paper="margin.draft.main"
-              :book="{ tool }"
+              :book="{ tool, zoom: pinch }"
               label="讲义批注"
               @change="apply([{ area: 'main', paper: $event }])"
             >
@@ -460,7 +497,7 @@ onUnmounted(() => resize.disconnect());
               <Ink
                 class="sheet-ink"
                 fixed
-                :book="{ tool, tap: pick }"
+                :book="{ tool, tap: pick, zoom: pinch }"
                 :label="'练习纸 ' + (n + 1)"
                 :paper="pagePaper(parts, draft)"
                 @change="mark(parts, $event)"
@@ -575,6 +612,28 @@ onUnmounted(() => resize.disconnect());
 .barline svg {
   width: 21px;
   height: 21px;
+}
+.zoom {
+  gap: 0;
+  border-left: 1px solid var(--line);
+  padding-left: 8px;
+  color: var(--muted);
+}
+.zoom button {
+  padding-inline: 4px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.zoom button:nth-child(2) {
+  width: 54px;
+}
+.zoom svg {
+  width: 18px;
+}
+.settings input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+  padding-inline: 0;
 }
 .pens {
   margin-left: auto;
@@ -953,6 +1012,16 @@ figcaption button {
 .help :deep(.equation) {
   clear: both;
 }
+@media (max-width: 1000px) {
+  .contents span {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  .zoom {
+    display: none;
+  }
+}
 @media (max-width: 840px) {
   .modes {
     position: static;
@@ -984,9 +1053,6 @@ figcaption button {
   }
   .pens {
     gap: 1px;
-  }
-  .contents span {
-    display: none;
   }
   .spread {
     margin-top: 0;

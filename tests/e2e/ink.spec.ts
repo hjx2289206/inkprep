@@ -581,3 +581,44 @@ test("边写边碰到公式不移位，清空不留下旧编辑框", { tag: "@cd
   await click(p, "撤销");
   await expect(formula.locator("annotation")).toHaveText("x^2");
 });
+
+test("书页双指缩放锚定纸面，缩放前后落笔重合", { tag: "@cdp" }, async ({ page: p }) => {
+  await p.setViewportSize({ width: 900, height: 1300 });
+  await login(p);
+  await click(p, "开始学习");
+  await click(p, "练习");
+  const paper = p.locator(".reader .frame").first();
+  const paths = paper.locator("svg.surface path");
+  const box = (await paper.boundingBox())!;
+  expect(box.width).toBe(840);
+  const x = box.x + 420,
+    y = box.y + 225;
+  const stroke = async () => {
+    await p.mouse.move(x, y);
+    await p.mouse.down();
+    await p.mouse.move(x + 30, y + 12);
+    await p.mouse.up();
+  };
+  await stroke();
+  await expect(paths).toHaveCount(1);
+  const d = await paths.getAttribute("d");
+  const touch = await p.context().newCDPSession(p);
+  const points = (r: number) => [0, 1].map((id) => ({ id, x: x + (id ? r : -r), y }));
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: points(50) });
+  await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: points(100) });
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(button(p, "恢复默认缩放")).toHaveText("200%");
+  await expect(paths).toHaveAttribute("d", d!);
+  await expect(paper).toHaveCSS("width", "1680px");
+  await stroke();
+  await expect(paths).toHaveCount(2);
+  await click(p, "恢复默认缩放");
+  const a = (await paths.first().boundingBox())!,
+    b = (await paths.last().boundingBox())!;
+  expect(Math.abs(a.x - b.x)).toBeLessThan(2);
+  expect(Math.abs(a.y - b.y)).toBeLessThan(2);
+  const widths = await paths.evaluateAll((lines) =>
+    lines.map((line) => (line as SVGPathElement).getBBox().width),
+  );
+  expect(widths[1]).toBeCloseTo(widths[0] / 2, 0);
+});
