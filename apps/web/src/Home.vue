@@ -81,10 +81,7 @@ const goal = ref("");
         {{ o.provider && o.ai ? "交卷后，在题旁提问。" : "文字导师暂未开启。练习时可先看老师写好的提示。" }}
       </p>
       <button @click="s.open(focus)">去练习</button>
-      <button
-        v-if="!s.guest && (o.provider || o.ocr || !o.ai)"
-        @click="s.run({ type: 'ai', enabled: !o.ai })"
-      >
+      <button v-if="!s.guest && (o.provider || !o.ai)" @click="s.run({ type: 'ai', enabled: !o.ai })">
         {{ o.ai ? "关闭 AI" : "启用 AI" }}
       </button>
     </section>

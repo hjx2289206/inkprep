@@ -23,6 +23,10 @@
 
 ## 本轮实测
 
+2026-12-28 [移除手写转换后](1A.md#首版直接展示手写原稿)，pnpm test 18/18，pnpm build 通过，pnpm test:e2e Chrome 39/39，pnpm test:webkit 移动 WebKit 35/35。原笔迹直接交卷、取消步骤核对、跨端恢复与隔天复测通过。实体平板和实际笔延迟待验证。
+
+## 之前的验证
+
 基于 `e756c95` 的工程文件。使用 pnpm 10.33、Node.js 25 和 PostgreSQL 18.6。隔离目录中按锁文件离线安装，重复启动独立集群并执行以下验证。各组无失败、无跳过。
 
 | 命令 | 结果 |
@@ -36,7 +40,7 @@
 - 隔天复测使用服务端测试时钟，非实际等待 24 小时。另在早期独立副本重启 API 与 PostgreSQL 后恢复草稿。Compose 未运行，本机未安装 Docker。
 - 正式账户的默认空间和计划保存在 `users`，题目按版本和轮次关联 `sheets`，笔迹、文字和公式、原稿、订正和冲突稿按页保存。`events` 保存操作回执，`model_grants` 和 `model_calls` 控制授权及次数。表结构见[数据库实现](../../apps/server/src/db.ts)。对外只返回允许查看的内容。
 
-最新[导师参数对照](1A.md#旧导师请求参数对照)后，隔离库复测 pnpm test 18/18、pnpm build 成功、Chrome 39/39。上方 WebKit 数据为此前版本。
+[导师参数对照](1A.md#旧导师请求参数对照)后，隔离库复测 pnpm test 18/18、pnpm build 成功、Chrome 39/39。上方 WebKit 数据为此前版本。
 
 ## 尚待确认
 

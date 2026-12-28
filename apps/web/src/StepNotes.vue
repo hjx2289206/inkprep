@@ -58,17 +58,7 @@ async function check(detail: boolean) {
     <template v-if="diagnosing">
       <h3>{{ original ? "复核交卷原稿" : "核对这一步" }}</h3>
       <InkPreview :lines="selected" />
-      <p>对照笔迹，确认下面的算式。</p>
-    </template>
-    <ModelAction
-      :hidden="!diagnosing"
-      v-if="!a.finished"
-      purpose="transcribe"
-      :text="text"
-      label="识别这一步"
-      @result="text = $event"
-    />
-    <template v-if="diagnosing">
+      <p>输入想核对的这一步。</p>
       <textarea v-model="text" maxlength="300" placeholder="输入推导步骤" />
       <small>
         {{ a.finished ? "只更新这一步的核对记录。" : "核对会留下记录，查看具体纠错会计为受助。" }}

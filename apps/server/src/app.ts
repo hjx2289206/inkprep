@@ -24,14 +24,10 @@ export async function app(sql: DB, clock = Date.now, engines: Engines = {}, logi
           email: string;
           ai: boolean;
           provider?: string;
-          ocr?: string;
         };
       }
     )?.overview;
-    if (o?.email && o.ai) {
-      o.provider = engines.tutor?.label;
-      o.ocr = engines.ink?.label;
-    }
+    if (o?.email && o.ai) o.provider = engines.tutor?.label;
     return body;
   });
   await api.register(cookie);

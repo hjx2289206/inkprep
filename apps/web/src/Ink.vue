@@ -7,7 +7,6 @@ import {
   Plus,
   Minus,
   GripHorizontal,
-  ScanText,
   Maximize,
   Check,
   X,
@@ -16,7 +15,6 @@ import {
 import type { Paper, Point, Stroke, Block } from "@inkprep/contracts";
 import { blank } from "@inkprep/contracts/paper";
 import { uid, clone, useStudy } from "./store";
-import ModelAction from "./ModelAction.vue";
 import { useInkSelection } from "./inkSelection";
 import InkToolbar from "./InkToolbar.vue";
 import NewPage from "./NewPage.vue";
@@ -303,7 +301,7 @@ watchEffect(
 const invalid = computed(
   () => editing.value?.kind === "latex" && !!editing.value.value.trim() && !validFormula(editing.value.value),
 );
-function add(kind: Block["kind"], value = "") {
+function add(kind: Block["kind"]) {
   const [x, y, a, b] = view.value;
   const selection = bounds(selected.value);
   const box = frame.value!.getBoundingClientRect();
@@ -325,7 +323,7 @@ function add(kind: Block["kind"], value = "") {
     x: left,
     y: top,
     source: [...shown.value.selection],
-    value,
+    value: "",
     revision: s.sheet!.revision,
   };
 }
@@ -389,15 +387,21 @@ onMounted(() => {
   observer.observe(frame.value!);
 });
 onUnmounted(() => observer.disconnect());
-const converting = ref(false),
-  excerpt = ref(false);
-const canConvert = computed(
-  () => !props.related && !read.value && !(s.sheet?.attempt?.mode === "review" && !s.sheet.attempt.finished),
-);
+const excerpt = ref(false);
+const canExcerpt = computed(() => {
+  const attempt = s.sheet?.attempt;
+  return (
+    !props.related &&
+    !read.value &&
+    !s.guest &&
+    props.area &&
+    attempt &&
+    (attempt.mode !== "review" || attempt.finished)
+  );
+});
 watch(
   () => paper.value.selection.join(),
   () => {
-    converting.value = false;
     excerpt.value = false;
   },
 );
@@ -455,23 +459,7 @@ watch(
               <Trash2 />
             </button>
           </template>
-          <button
-            v-if="canConvert"
-            @click="
-              converting = !converting;
-              excerpt = false;
-            "
-          >
-            <ScanText />
-            转换
-          </button>
-          <button
-            v-if="canConvert && !s.guest && area && s.sheet?.attempt"
-            @click="
-              excerpt = !excerpt;
-              converting = false;
-            "
-          >
+          <button v-if="canExcerpt" @click="excerpt = !excerpt">
             {{ excerpt ? "取消摘录" : "摘录到笔记" }}
           </button>
           <button v-if="diagnostic" @click="emit('diagnose')">检查这一步</button>
@@ -483,28 +471,7 @@ watch(
             取消圈选
           </button>
         </div>
-        <NewPage v-if="excerpt" class="note" :area="area" />
-        <div class="row wrap" :class="{ note: converting }" v-if="canConvert">
-          <ModelAction
-            purpose="text"
-            :area="area"
-            :hidden="!converting"
-            label="转换中英文"
-            @result="add('text', $event)"
-          />
-          <ModelAction
-            purpose="latex"
-            :area="area"
-            :hidden="!converting"
-            label="转换公式"
-            @result="add('latex', $event)"
-          />
-          <template v-if="converting">
-            <span v-if="!s.overview?.ocr">识别暂未开启，可对照原稿录入。</span>
-            <button @click="add('text')">录入文字</button>
-            <button @click="add('latex')">录入 LaTeX</button>
-          </template>
-        </div>
+        <NewPage v-if="canExcerpt && excerpt" class="note" :area="area" />
         <div v-if="editing" class="note">
           <label>
             {{ editing.kind === "latex" ? "LaTeX 公式" : "文字" }}

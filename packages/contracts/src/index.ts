@@ -137,7 +137,6 @@ export type Overview = {
   zone: string;
   ai: boolean;
   provider?: string;
-  ocr?: string;
 };
 export type View = {
   overview: Overview;
@@ -209,15 +208,14 @@ export const credentials = z.object({
   zone: z.string().max(64),
 });
 
-const inkPurpose = z.enum(["text", "latex", "transcribe"]);
 export const permission = z.strictObject({
   id,
   receipt: id.optional(),
   page: id,
   provider: name,
-  purpose: z.enum([...inkPurpose.options, "diagnose", "tutor"]),
-  content: z.enum(["strokes", "confirmedText", "question"]),
-  scope: z.enum(["once", "page", "attempt"]),
+  purpose: z.enum(["diagnose", "tutor"]),
+  content: z.enum(["confirmedText", "question"]),
+  scope: z.enum(["once", "attempt"]),
 });
 export type Permission = z.infer<typeof permission>;
 const modelRef = { ...ref, grant: id, page: id, op: id, provider: name };
@@ -234,12 +232,6 @@ export const modelRequest = z.union([
     transcript: z.string().trim().min(1).max(300),
     source: z.array(id).min(1),
     detail: z.boolean(),
-  }),
-  z.strictObject({
-    ...modelRef,
-    purpose: inkPurpose,
-    area: z.enum(["annotation", "main", "scratch"]),
-    source: z.array(id).min(1),
   }),
 ]);
 export type ModelRequest = z.infer<typeof modelRequest>;

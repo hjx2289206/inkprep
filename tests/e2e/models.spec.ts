@@ -1,46 +1,34 @@
 import { test, expect, login, newDevice, button, click, write, lasso } from "./study";
 
-test("手写转文字与公式，逐次或同页授权、撤销与重开（模拟）", async ({ page: p }) => {
-  let count = 0;
+test("直接交手写原稿，回看保留形状和墨色，全程不请求模型", async ({ page: p }) => {
+  const calls: string[] = [];
   p.on("request", (r) => {
-    if (r.url().endsWith("/api/model")) count++;
+    if (/\/api\/(grants|model)/.test(r.url())) calls.push(r.url());
   });
   await login(p);
-  await click(p, "开始练习");
-  await write(p);
-  await lasso(p, "草稿纸");
-  await click(p, "转换");
-  await click(p, "转换中英文");
-  await expect(p.getByRole("dialog").getByLabel("选区预览")).toBeVisible();
-  expect(count).toBe(0);
-  await click(p, "确认发送");
-  await expect(p.getByLabel("文字", { exact: true })).toHaveValue("极限 limit");
-  await click(p, "放到画布");
-  await click(p, "转换公式");
-  await p.getByRole("dialog").getByText("本页有效", { exact: true }).click();
-  await click(p, "确认发送");
-  await expect(p.getByLabel("LaTeX 公式")).toHaveValue("x^2");
-  await p.getByLabel("LaTeX 公式").fill("x^3");
-  await click(p, "放到画布");
-  await expect(p.locator(".block")).toHaveCount(2);
-  await click(p, "撤销");
-  await expect(p.locator(".block")).toHaveCount(1);
-  await click(p, "转换公式");
-  await expect(p.getByLabel("LaTeX 公式")).toHaveValue("x^2");
-  expect(count).toBe(3);
-  await click(p, "放到画布");
-  await click(p, "撤回授权");
-  await click(p, "转换公式");
-  await expect(p.getByRole("dialog")).toBeVisible();
-  await p.getByRole("dialog").getByText("取消", { exact: true }).click();
-  await click(p, "返回");
-  await click(p, "继续练习");
-  await expect(p.locator(".surface path")).toHaveCount(1);
-  await expect(p.locator(".block")).toHaveCount(2);
-  await click(p, "转换");
-  await click(p, "转换公式");
-  await expect(p.getByRole("dialog")).toBeVisible();
-  expect(count).toBe(3);
+  await click(p, "课程");
+  await p.getByText("第 3 题", { exact: false }).click();
+  await write(p, "解答");
+  const line = p.locator("svg[aria-label=解答] path");
+  const original = await line.evaluate((el) =>
+    ["d", "stroke", "stroke-width"].map((k) => el.getAttribute(k)),
+  );
+  await lasso(p, "解答");
+  await expect(button(p, "转换")).toHaveCount(0);
+  await click(p, "检查这一步");
+  await expect(p.getByLabel("选区预览")).toBeVisible();
+  await expect(button(p, "识别这一步")).toHaveCount(0);
+  await click(p, "取消核对");
+  await click(p, "提交本题");
+  await expect(p.getByRole("heading", { name: "已交卷" })).toBeVisible();
+  await click(p, "交卷原稿");
+  await expect(p.getByText("圈选原稿上的步骤进行复核")).toBeVisible();
+  await expect(line).toHaveCount(1);
+  expect(await line.evaluate((el) => ["d", "stroke", "stroke-width"].map((k) => el.getAttribute(k)))).toEqual(
+    original,
+  );
+  await expect(p.locator(".block")).toHaveCount(0);
+  expect(calls).toEqual([]);
 });
 
 test("提交前只给分步提示，交卷后才可向文字导师发问（模拟）", async ({ page: p }) => {
@@ -56,18 +44,16 @@ test("提交前只给分步提示，交卷后才可向文字导师发问（模�
   await expect(p.getByText("这是测试用的讲解。")).toBeVisible();
 });
 
-test("分开授权步骤转写和文字核对，核对后继续本轮练习（模拟）", async ({ page: p }) => {
+test("仅授权手动输入的文字核对，核对后继续本轮练习（模拟）", async ({ page: p }) => {
   await login(p);
   await click(p, "课程");
   await p.getByText("第 3 题", { exact: false }).click();
   await write(p, "解答");
   await lasso(p, "解答");
   await click(p, "检查这一步");
-  await click(p, "识别这一步");
-  await p.getByRole("dialog").getByText("本轮练习", { exact: true }).click();
-  await click(p, "确认发送");
+  await expect(button(p, "识别这一步")).toHaveCount(0);
   const text = p.getByPlaceholder("输入推导步骤");
-  await expect(text).toHaveValue("极限 limit");
+  await expect(text).toHaveValue("");
   await text.fill("sin(3x)/(3x) → 1");
   await click(p, "确认并请 AI 核对");
   const d = p.getByRole("dialog");
@@ -119,7 +105,7 @@ test("首屏、前端包和提示响应都不包含未领取提示或参考解�
   await expect(p.getByText("极限是 1/2", { exact: false })).toBeVisible();
 });
 
-test("改写转写后丢弃迟到意见，重开也不计核对（模拟）", async ({ page: p }) => {
+test("修改步骤文字后丢弃迟到意见，重开也不计核对（模拟）", async ({ page: p }) => {
   await login(p);
   await click(p, "课程");
   await p.getByText("第 3 题", { exact: false }).click();
@@ -165,7 +151,7 @@ test("改写转写后丢弃迟到意见，重开也不计核对（模拟）", as
   await expect(p.getByRole("heading", { name: "已交卷" })).toBeVisible();
 });
 
-test("模拟识别失败后手动整理中英文和公式，跨端保留换行与次序", async ({ page: p, browser }) => {
+test("直接插入中英文和公式，跨端保留换行与次序", async ({ page: p, browser }) => {
   const email = await login(p);
   await click(p, "开始练习");
   await write(p);
@@ -173,23 +159,14 @@ test("模拟识别失败后手动整理中英文和公式，跨端保留换行�
   await lasso(p, "草稿纸");
   const strokes = p.locator("svg[aria-label=草稿纸] path");
   const original = await strokes.evaluateAll((lines) => lines.map((l) => l.getAttribute("d")));
-  let calls = 0;
-  await p.route("**/api/model", async (route) => {
-    calls++;
-    await route.fulfill({ status: 503, json: { error: "这次没有收到结果，原稿已保留" } });
-  });
-  await click(p, "转换");
-  await click(p, "转换中英文");
-  await click(p, "确认发送");
-  await expect(p.getByText("这次没有收到结果，原稿已保留")).toBeVisible();
-  await expect(p.getByText("已圈选 1 笔")).toBeVisible();
-  await click(p, "录入文字");
+  await expect(button(p, "转换")).toHaveCount(0);
+  await click(p, "插入文字");
   const first = "先化简\nSimplify first";
   const field = p.getByLabel("文字", { exact: true });
   await field.fill(first);
   await expect(field).toHaveValue(first);
   await click(p, "放到画布");
-  await click(p, "录入 LaTeX");
+  await click(p, "插入公式");
   await p.getByLabel("LaTeX 公式").fill("a^2-b^2");
   await click(p, "放到画布");
   await click(p, "编辑内容");
@@ -207,6 +184,5 @@ test("模拟识别失败后手动整理中英文和公式，跨端保留换行�
       .locator("svg[aria-label=草稿纸] path")
       .evaluateAll((lines) => lines.map((l) => l.getAttribute("d"))),
   ).toEqual(original);
-  expect(calls).toBe(1);
   await phone.close();
 });

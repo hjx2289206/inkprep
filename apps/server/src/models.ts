@@ -1,12 +1,6 @@
 import { recordStep } from "./steps";
 import { randomUUID } from "node:crypto";
-import {
-  modelRequest,
-  permission,
-  type ModelRequest,
-  type Permission,
-  type Stroke,
-} from "@inkprep/contracts";
+import { modelRequest, permission, type ModelRequest, type Permission } from "@inkprep/contracts";
 import { hash, load, findReceipt, type DB, type Identity } from "./db";
 import { lookup, type State } from "./study";
 import { Problem, question } from "./content";
@@ -16,9 +10,6 @@ type Quota = { batch: string; limit: number; label: string };
 export type Engines = {
   tutor?: Quota & {
     run: (instruction: string, question: string, signal: AbortSignal, page: string) => Promise<string>;
-  };
-  ink?: Quota & {
-    run: (strokes: Stroke[], kind: "text" | "latex", signal: AbortSignal) => Promise<string>;
   };
 };
 
@@ -54,18 +45,15 @@ function validate(s: State, locked: boolean, p: Permission, engines: Engines) {
   const x = lookup(s, p.id),
     a = x.attempt;
   if (locked || a?.parked || !s.profile.ai || (a?.mode === "review" && !a.finished)) deny();
-  const step = p.purpose === "transcribe" || p.purpose === "diagnose";
-  const chat = p.purpose === "tutor";
-  const content = chat ? "question" : p.purpose === "diagnose" ? "confirmedText" : "strokes";
-  const engine = content === "strokes" ? engines.ink : engines.tutor;
-  if (!engine || engine.label !== p.provider || p.content !== content) deny();
-  if (p.scope !== "once" && (chat || p.scope !== (step ? "attempt" : "page"))) deny();
-  if (step && (!a || a.finished || question(a.item).kind !== "written")) deny();
-  if (chat && !a?.finished) deny();
+  const engine = engines.tutor;
+  if (!engine || engine.label !== p.provider) deny();
+  if (p.purpose === "tutor") {
+    if (!a?.finished || p.content !== "question" || p.scope !== "once") deny();
+  } else if (!a || a.finished || question(a.item).kind !== "written" || p.content !== "confirmedText") deny();
   return { x, engine };
 }
 
-// 只从服务端保存的当前选区提取笔画。诊断通道只接收核对后的文字。
+// 选区只用于关联原稿，导师只接收题目和确认过的文字。
 function payload(s: State, locked: boolean, p: Permission, input: ModelRequest, engines: Engines) {
   const { x, engine } = validate(s, locked, p, engines);
   if (
@@ -82,35 +70,28 @@ function payload(s: State, locked: boolean, p: Permission, input: ModelRequest, 
     const prompt = "仅解释本次已提交的数学题，不解答其他题。题目 " + q.formula + "。参考解法 " + q.solution;
     return {
       engine,
-      send: (signal: AbortSignal) => engines.tutor!.run(prompt, input.question, signal, p.page),
+      send: (signal: AbortSignal) => engine.run(prompt, input.question, signal, p.page),
     };
   }
-  const area = input.purpose === "diagnose" ? "main" : input.area;
-  if (input.purpose === "transcribe" && area !== "main") deny();
-  const paper = x.draft[area];
+  const paper = x.draft.main;
   if (
-    !paper ||
     input.source.length !== paper.selection.length ||
     !paper.selection.every((v, i) => input.source[i] === v)
   )
     deny();
   const selected = new Set(input.source);
-  const strokes = paper.strokes.filter((l) => selected.has(l.id));
-  if (selected.size !== input.source.length || strokes.length !== selected.size) deny();
-  if (input.purpose === "diagnose") {
-    const prompt =
-      "核对题目 " +
-      question(a!.item).formula +
-      " 的一个推导步骤。只输出一个标签：OK（该步正确）、ERROR（该步有误）、UNKNOWN（条件不足）。不推断未写步骤。";
-    return {
-      engine,
-      send: (signal: AbortSignal) => engines.tutor!.run(prompt, input.transcript, signal, p.page),
-    };
-  }
+  if (
+    selected.size !== input.source.length ||
+    paper.strokes.filter((l) => selected.has(l.id)).length !== selected.size
+  )
+    deny();
+  const prompt =
+    "核对题目 " +
+    question(a!.item).formula +
+    " 的一个推导步骤。只输出一个标签：OK（该步正确）、ERROR（该步有误）、UNKNOWN（条件不足）。不推断未写步骤。";
   return {
     engine,
-    send: (signal: AbortSignal) =>
-      engines.ink!.run(strokes, input.purpose === "latex" ? "latex" : "text", signal),
+    send: (signal: AbortSignal) => engine.run(prompt, input.transcript, signal, p.page),
   };
 }
 
@@ -153,10 +134,9 @@ export function models(sql: DB, engines: Engines, clock: () => number) {
         const reserved =
           await tx`insert into model_calls(op,owner,batch,state,at_ms) values(${input.op},${who.user},${engine.batch},'reserved',${clock()}) on conflict do nothing returning op`;
         if (!reserved.length) throw new Problem("这次请求已经发送", 409);
-        if (p.scope === "once" || input.purpose === "diagnose")
-          await tx`update model_grants set used=${input.op},pending=null where id=${input.grant}`;
+        await tx`update model_grants set used=${input.op},pending=null where id=${input.grant}`;
       } else if (input.purpose === "diagnose") {
-        // 页面核对转写之前，只保存请求摘要和受限标签，不增加核对次数。
+        // 页面确认本次核对之前，只保存请求摘要和受限标签，不增加核对次数。
         if (row.used !== input.op) deny();
         const verdict = opinion === "OK" || opinion === "ERROR" ? opinion : "UNKNOWN";
         const pending = { fingerprint: hash(JSON.stringify(input)), verdict };

@@ -1,32 +1,23 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { Permission } from "@inkprep/contracts";
-import InkPreview from "./InkPreview.vue";
 import { uid, useStudy } from "./store";
 const props = defineProps<{
   purpose: Permission["purpose"];
   label: string;
-  area?: "annotation" | "main" | "scratch";
-  text?: string;
+  text: string;
   hidden?: boolean;
 }>();
 const emit = defineEmits<{ result: [text: string] }>();
 const s = useStudy();
 const page = uid(),
   id = s.sheet!.id;
-const step = props.purpose === "transcribe" || props.purpose === "diagnose";
-const content =
-  props.purpose === "tutor" ? "question" : props.purpose === "diagnose" ? "confirmedText" : "strokes";
-const provider = computed(() => (content === "strokes" ? s.overview?.ocr : s.overview?.provider));
-const paper = computed(() => s.sheet?.draft[props.area || "main"]);
-const selected = computed(
-  () => paper.value?.strokes.filter((l) => paper.value!.selection.includes(l.id)) || [],
-);
+const provider = computed(() => s.overview?.provider);
+const paper = computed(() => s.sheet?.draft.main);
 const dialog = ref<HTMLDialogElement>(),
   scope = ref<Permission["scope"]>("once"),
   grant = ref(""),
   working = ref(false);
-const reuse = step ? "本轮练习" : "本页有效";
 let epoch = 0;
 async function revoke() {
   const key = grant.value;
@@ -49,7 +40,7 @@ async function send() {
   dialog.value?.close();
   const version = ++epoch;
   working.value = true;
-  const { purpose, area, text } = props;
+  const { purpose, text } = props;
   const source = [...paper.value!.selection];
   const data: Permission = {
     id,
@@ -58,7 +49,7 @@ async function send() {
     purpose,
     provider: provider.value,
     scope: scope.value,
-    content,
+    content: purpose === "tutor" ? "question" : "confirmedText",
   };
   try {
     if (!(await s.flush()) || s.sheet?.id !== id || version !== epoch) return;
@@ -76,11 +67,7 @@ async function send() {
     }
     if (version !== epoch || !sameDraft()) return;
     const request =
-      purpose === "tutor"
-        ? { question: text }
-        : purpose === "diagnose"
-          ? { confirmed: true, transcript: text, detail: false, source }
-          : { area: area || "main", source };
+      purpose === "tutor" ? { question: text } : { confirmed: true, transcript: text, detail: false, source };
     const op = uid();
     const payload = {
       ...request,
@@ -153,38 +140,29 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <template v-if="provider">
-    <button
-      v-if="!hidden"
-      :disabled="s.offline || working || (content !== 'strokes' && !text?.trim())"
-      @click="open"
-    >
+    <button v-if="!hidden" :disabled="s.offline || working || !text.trim()" @click="open">
       {{ working ? "处理中…" : label }}
     </button>
     <span class="grant" v-if="grant || working">
-      {{ label }} · {{ provider }} · {{ scope === "once" ? "仅本次" : reuse }}
+      {{ label }} · {{ provider }} · {{ scope === "once" ? "仅本次" : "本轮练习" }}
       <button class="plain" @click="revoke">撤回授权</button>
     </span>
     <dialog ref="dialog" class="card consent" @cancel="revoke">
       <h3>{{ label }}</h3>
       <p>
         {{ provider }} 将收到{{
-          content === "strokes"
-            ? "以下圈选笔迹"
-            : content === "confirmedText"
-              ? "本题题面和你确认的文字"
-              : "本题题面、已开放的解析和以下提问"
+          purpose === "diagnose" ? "本题题面和你确认的文字" : "本题题面、已开放的解析和以下提问"
         }}。
       </p>
-      <InkPreview v-if="content === 'strokes'" :lines="selected" />
-      <blockquote v-else>{{ text }}</blockquote>
+      <blockquote>{{ text }}</blockquote>
       <div v-if="purpose !== 'tutor'" class="row">
         <label>
           <input type="radio" v-model="scope" value="once" />
           仅本次
         </label>
         <label>
-          <input type="radio" v-model="scope" :value="step ? 'attempt' : 'page'" />
-          {{ reuse }}
+          <input type="radio" v-model="scope" value="attempt" />
+          本轮练习
         </label>
       </div>
       <small v-if="purpose === 'diagnose'">获得正误反馈后，记录为核对过步骤。</small>

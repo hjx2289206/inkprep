@@ -3,12 +3,11 @@ import assert from "node:assert/strict";
 import { randomUUID as id } from "node:crypto";
 import { app } from "../../apps/server/src/app";
 import { connect } from "../../apps/server/src/db";
-import { empty, type Action, type Permission, type View, type Stroke } from "../../packages/contracts/src";
+import { empty, type Action, type Permission, type View } from "../../packages/contracts/src";
 
 const sql = connect("inkprep_test");
 const batch = id();
-const messages: string[][] = [],
-  ink: Stroke[][] = [];
+const messages: string[][] = [];
 let next = async () => "OK";
 const engines = {
   tutor: {
@@ -17,15 +16,6 @@ const engines = {
     label: "测试导师",
     run: async (i: string, q: string) => {
       messages.push([i, q]);
-      return next();
-    },
-  },
-  ink: {
-    batch: id(),
-    limit: 10,
-    label: "测试转写",
-    run: async (strokes: Stroke[]) => {
-      ink.push(strokes);
       return next();
     },
   },
@@ -89,10 +79,10 @@ async function client() {
         {
           ...base,
           receipt,
-          purpose: "latex",
-          content: "strokes",
+          purpose: "diagnose",
+          content: "confirmedText",
           scope: "once",
-          provider: engines.ink.label,
+          provider: engines.tutor.label,
           ...p,
         },
         status,
@@ -107,9 +97,11 @@ async function client() {
         grant: key,
         revision: 1,
         source,
-        area: "main",
-        purpose: "latex",
-        provider: engines.ink.label,
+        transcript: "sin(3x)/(3x) → 1",
+        confirmed: true,
+        detail: false,
+        purpose: "diagnose",
+        provider: engines.tutor.label,
         ...overrides,
       },
       status,
@@ -125,33 +117,34 @@ async function client() {
     user: headers["x-user"],
   };
 }
-test("转换只使用当前选区，单次与同页许可分开，换页、换模型、改用途与撤回均阻止调用", async () => {
-  const { grant, send, request, draft } = await client();
-  const once = await grant();
-  await send(once);
-  assert.equal(ink.length, 1);
-  assert.deepEqual(ink[0], draft.main.strokes.slice(0, 1));
-  await send(once, {}, 403);
-  const key = await grant({ scope: "page" });
-  await send(key);
-  await send(key);
+test("旧版转换与步骤识别请求均被拒绝，文字诊断不能改换选区、页面或模型", async () => {
+  const { grant, send, request, draft, base } = await client();
+  const before = messages.length;
+  for (const purpose of ["text", "latex", "transcribe"]) {
+    const old = { ...base, purpose, provider: "旧识别服务" };
+    await request("grants", { ...old, content: "strokes", scope: "once" }, 422);
+    await request(
+      "model",
+      { ...old, op: id(), grant: id(), area: "main", revision: 1, source: draft.main.selection },
+      422,
+    );
+  }
+  const key = await grant();
   await send(key, { provider: "其他" }, 403);
   await send(key, { page: id() }, 403);
-  await send(key, { purpose: "text" }, 403);
   await send(key, { source: draft.main.strokes.map((l) => l.id) }, 403);
-  await grant({ purpose: "transcribe", scope: "page" }, 403);
   await request("grants/" + key);
   await send(key, {}, 403);
-  assert.equal(ink.length, 3);
+  assert.equal(messages.length, before);
+  const once = await grant();
+  await send(once);
+  await send(once, {}, 403);
+  assert.equal(messages.length, before + 1);
 });
 test("只有确认的文字可以进入诊断，模型回复不能直接解锁参考答案", async () => {
   const { grant, request, base, source, study, draft } = await client();
-  const key = await grant({
-    purpose: "diagnose",
-    scope: "attempt",
-    content: "confirmedText",
-    provider: engines.tutor.label,
-  });
+  const before = messages.length;
+  const key = await grant({ scope: "attempt" });
   const input = {
     ...base,
     purpose: "diagnose",
@@ -179,8 +172,8 @@ test("只有确认的文字可以进入诊断，模型回复不能直接解锁�
   const confirmed = await request("model/confirm", second);
   assert.equal(confirmed.attempt.help, 1);
   await request("model/confirm", second, 403);
-  assert.equal(messages.length, 2);
-  assert.equal(messages[1][1], input.transcript);
+  assert.equal(messages.length, before + 2);
+  assert.equal(messages.at(-1)![1], input.transcript);
   assert.ok(!JSON.stringify(messages).includes(source[0]));
   const result = await study({
     type: "submit",
@@ -197,7 +190,7 @@ test("只有确认的文字可以进入诊断，模型回复不能直接解锁�
 });
 test("撤销中的回复丢弃，重启和超时均不再发起同一请求", async () => {
   const { grant, request, send, user } = await client();
-  const key = await grant({ scope: "page" });
+  const key = await grant({ scope: "attempt" });
   let start!: () => void, resolve!: (text: string) => void;
   const started = new Promise<void>((r) => {
       start = r;
@@ -214,19 +207,19 @@ test("撤销中的回复丢弃，重启和超时均不再发起同一请求", as
   await request("grants/" + key);
   resolve("late");
   await pending;
-  const retry = await grant({ scope: "page" }),
+  const retry = await grant({ scope: "attempt" }),
     op = id();
   next = async () => {
     throw new Error("timeout");
   };
   await send(retry, { op }, 503);
-  const count = ink.length;
+  const count = messages.length;
   await api.close();
   api = await app(sql, Date.now, engines);
   await send(retry, { op }, 409);
   const [row] = await sql`select state from model_calls where owner=${user} and op=${op}`;
   assert.equal(row.state, "unknown");
-  assert.equal(ink.length, count);
+  assert.equal(messages.length, count);
   next = async () => "OK";
 });
 test("文字导师按交卷与账号权限裁决，停用、锁定、改稿后不展示旧结果", async () => {

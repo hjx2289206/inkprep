@@ -379,9 +379,8 @@ test("长稿底部圈选后原地录入与移动，撤销保留未选笔迹", as
     await p.mouse.move(x + dx, y, { steps: 4 });
   await p.mouse.up();
   await expect(p.getByText("已圈选 1 笔")).toBeInViewport();
-  await expect(button(p, "转换")).toBeInViewport();
-  await click(p, "转换");
-  await click(p, "录入 LaTeX");
+  await expect(button(p, "转换")).toHaveCount(0);
+  await click(p, "插入公式");
   const field = p.getByLabel("LaTeX 公式");
   await expect(field).toBeFocused();
   await field.fill("x^{");

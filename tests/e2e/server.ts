@@ -15,12 +15,6 @@ const server = await app(
       limit: 20,
       run: async (instruction) => (instruction.includes("标签") ? "OK" : "这是测试用的讲解。"),
     },
-    ink: {
-      label: "模拟识别",
-      batch: randomUUID(),
-      limit: 20,
-      run: async (_, kind) => (kind === "latex" ? "x^2" : "极限 limit"),
-    },
   },
   150,
 );
