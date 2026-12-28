@@ -100,6 +100,23 @@ $$\frac{3n+\sin n}{2n+1}=\frac{3+\sin n/n}{2+1/n}$$`,
     check: "分子中有振荡项，数列就一定发散吗？",
     answer: "不一定。振荡的幅度趋近零时，这一项也趋近零。",
   },
+  夹逼准则与取整: {
+    title: "取整究竟丢掉了多少？",
+    idea: tex`向下取整 $\lfloor u\rfloor$ 表示不超过 $u$ 的最大整数。比如 $\lfloor 3.8\rfloor=3$，$\lfloor-1.2\rfloor=-2$。取整会丢掉不足一个单位的量。`,
+    rule: tex`先用两条简单的曲线夹住阶梯形的函数。
+$$u-1<\lfloor u\rfloor\le u$$
+若上下界趋向同一个数，中间的量也只能趋向这个数。这就是夹逼准则。`,
+    example: tex`求 $\displaystyle\lim_{x\to0^+} x\left\lfloor\frac1x\right\rfloor$。`,
+    steps: [
+      tex`当 $x$ 从右边趋近零时，$1/x$ 越来越大。先保留取整造成的误差。
+$$\frac1x-1<\left\lfloor\frac1x\right\rfloor\le\frac1x$$`,
+      tex`因为 $x>0$，同乘 $x$ 后不等号方向不变。
+$$1-x<x\left\lfloor\frac1x\right\rfloor\le1$$`,
+      tex`上界始终为 $1$，下界也趋于 $1$。两边的差只有 $x$，所以原极限为 $1$。`,
+    ],
+    check: "从左侧靠近时会怎样？",
+    answer: tex`此时 $x<0$，乘以 $x$ 要把不等号反向。两端仍然趋于 $1$。`,
+  },
   章末综合: {
     title: "先辨认形式，再选择方法",
     idea: tex`先检查定义域与趋近方向。分母的极限非零时可直接用商的极限法则。遇到 $0/0$ 型，找出决定分子、分母变化快慢的因子。`,

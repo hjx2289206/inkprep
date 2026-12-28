@@ -263,6 +263,39 @@ $$\frac{\sin(2x)}{2x}\cdot\frac{2(\sqrt{1+3x}+1)}{3}\to\frac43$$`,
     solution: tex`两侧极限都为 $2$，令原点的函数值等于这个极限。
 $$b+3=2\implies b=-1$$`,
   },
+  {
+    id: "floor.right.v1",
+    course,
+    chapter,
+    topic: "夹逼准则与取整",
+    title: "求右极限",
+    formula: tex`\lim_{x\to 0^+} x\left\lfloor \frac{3}{2x}\right\rfloor`,
+    kind: "fraction",
+    key: "3/2",
+    steps: [{ text: "把取整放回两个相距一个单位的数之间。", formula: tex`u-1<\lfloor u\rfloor\le u` }],
+    solution: tex`当 $x>0$ 时，不等式各项同乘 $x$，方向不变。
+$$\frac32-x<x\left\lfloor\frac{3}{2x}\right\rfloor\le\frac32$$
+上下界都趋于 $3/2$，由夹逼准则得到极限 $3/2$。`,
+  },
+  {
+    id: "floor.left.v1",
+    course,
+    chapter,
+    topic: "夹逼准则与取整",
+    title: "求左极限",
+    formula: tex`\lim_{x\to 0^-} x\left\lfloor \frac{2}{x}\right\rfloor`,
+    kind: "integer",
+    key: "2",
+    steps: [
+      {
+        text: "乘负数时，不等号方向会怎样变？",
+        formula: tex`x<0,\quad \frac2x-1<\left\lfloor\frac2x\right\rfloor\le\frac2x`,
+      },
+    ],
+    solution: tex`从左侧趋近，乘以负数 $x$ 交换上下界。
+$$2\le x\left\lfloor\frac2x\right\rfloor<2-x$$
+两端都趋于 $2$，所求极限为 $2$。`,
+  },
 ];
 export const items: Item[] = questions.map(
   ({ id, course, chapter, topic, title, formula, kind, options, steps }) => ({
